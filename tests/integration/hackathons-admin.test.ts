@@ -118,12 +118,16 @@ describe("admin hackathon routes", () => {
       { name: "Two", email: "two@example.test" },
     ]);
     const response = await POST(
-      jsonRequest("/api/admin/hackathons", "POST", creationBody()),
+      jsonRequest("/api/admin/hackathons", "POST", {
+        ...creationBody(),
+        deadline: "2030-08-03T00:15",
+      }),
     );
     const body = await responseData(response);
     expect(response.status).toBe(201);
     expect(body.hackathon).toMatchObject({
       name: "Build Sprint",
+      deadline: "2030-08-02T18:45:00.000Z",
       minMembers: 1,
       skills: ["TypeScript", "Design"],
       ogImage: "https://example.test/cover.png",

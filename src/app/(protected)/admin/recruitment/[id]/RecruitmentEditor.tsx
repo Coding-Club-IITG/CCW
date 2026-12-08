@@ -11,7 +11,6 @@ import {
   type RecruitmentPatch,
 } from "@/lib/api/schemas/recruitment";
 import {
-  IST_OFFSET_MS,
   MODULE_ACCENTS,
   MODULE_BARS,
   RECRUITMENT_DOCUMENT_KINDS,
@@ -28,18 +27,13 @@ import {
   type RecruitmentSlotDto,
 } from "@/lib/recruitment/public";
 
+import { formatDateTimeInput, parseDateTimeInput } from "@/lib/shared/dates";
+
 import { useConfirm } from "@/components/shared/useConfirm";
 import InlineNotice from "@/components/shared/InlineNotice";
 
 import EditionFields from "../EditionFields";
 import styles from "../Recruitment.module.scss";
-
-function dateInput(value: string | null) {
-  if (!value) return "";
-  return new Date(new Date(value).getTime() + IST_OFFSET_MS)
-    .toISOString()
-    .slice(0, 16);
-}
 
 function ScheduleField({
   label,
@@ -53,13 +47,15 @@ function ScheduleField({
   save: (value: string | null) => Promise<boolean>;
 }) {
   const id = useId();
-  const [input, setInput] = useState(dateInput(value));
+  const savedInput = value ? formatDateTimeInput(value) : "";
+  const [input, setInput] = useState(savedInput);
   return (
     <form
       className={styles.dateForm}
       onSubmit={(event) => {
         event.preventDefault();
-        void save(input ? new Date(`${input}:00+05:30`).toISOString() : null);
+        const date = parseDateTimeInput(input);
+        if (!input || date) void save(date?.toISOString() ?? null);
       }}
     >
       <div className={styles.field}>
@@ -77,7 +73,7 @@ function ScheduleField({
       <div className={styles.actions}>
         <button
           className={styles.secondary}
-          disabled={busy || input === dateInput(value)}
+          disabled={busy || input === savedInput}
         >
           Save date
         </button>
@@ -98,11 +94,53 @@ function ScheduleField({
   );
 }
 
+function PdfLink({ url, released }: { url: string; released: boolean }) {
+  const [notice, setNotice] = useState("");
+  if (released)
+    return (
+      <a
+        className={styles.previewLink}
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Open published PDF
+      </a>
+    );
+
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.previewLink}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            setNotice("Link copied.");
+          } catch {
+            setNotice(
+              "Couldn’t copy the link. Allow clipboard access and try again.",
+            );
+          }
+        }}
+      >
+        Copy PDF link
+      </button>
+      {notice && (
+        <span role="status" className={styles.hint}>
+          {notice}
+        </span>
+      )}
+    </>
+  );
+}
+
 function UploadSlot({
   slot,
   kind,
   module,
   editionStatus,
+  siteOrigin,
   busy,
   upload,
   remove,
@@ -111,6 +149,7 @@ function UploadSlot({
   kind: RecruitmentDocumentKind;
   module: ModuleName;
   editionStatus: RecruitmentDto["status"];
+  siteOrigin: string;
   busy: boolean;
   upload: (file: File) => Promise<boolean>;
   remove: () => void;
@@ -145,15 +184,14 @@ function UploadSlot({
           </button>
         </div>
       )}
-      {isDocumentReleased({ status: editionStatus }, slot) && slot.document && (
-        <a
-          className={styles.previewLink}
-          href={recruitmentDocumentUrl(slot.document._id)}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Open published PDF
-        </a>
+      {slot.document && (
+        <PdfLink
+          key={slot.document._id}
+          url={
+            new URL(recruitmentDocumentUrl(slot.document._id), siteOrigin).href
+          }
+          released={isDocumentReleased({ status: editionStatus }, slot)}
+        />
       )}
       <button
         type="button"
@@ -220,8 +258,10 @@ function UploadSlot({
 
 export default function RecruitmentEditor({
   initialEdition,
+  siteOrigin,
 }: {
   initialEdition: RecruitmentDto;
+  siteOrigin: string;
 }) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirm();
@@ -395,6 +435,7 @@ export default function RecruitmentEditor({
                   kind={kind}
                   module={module.module}
                   editionStatus={edition.status}
+                  siteOrigin={siteOrigin}
                   busy={busy}
                   remove={() => void removePdf(module.module, kind)}
                   upload={async (file) => {
@@ -402,7 +443,7 @@ export default function RecruitmentEditor({
                       module[kind].document &&
                       !(await confirm({
                         title: "Replace this PDF?",
-                        description: `The current ${kind} PDF will be replaced.`,
+                        description: `Replacing the ${kind} PDF creates a new link.`,
                         confirmLabel: "Replace PDF",
                         variant: "danger",
                       }))

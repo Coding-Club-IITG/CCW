@@ -1,5 +1,4 @@
 import {
-  APP_TIME_ZONE,
   IST_OFFSET_MS,
   MAX_RECRUITMENT_SCHEDULE_TICKS,
   MODULES,
@@ -230,12 +229,4 @@ export function buildRecruitmentSchedule(
       };
     }),
   };
-}
-
-export function recruitmentDateLabel(value: string | number): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "numeric",
-    month: "short",
-    timeZone: APP_TIME_ZONE,
-  }).format(new Date(value));
 }

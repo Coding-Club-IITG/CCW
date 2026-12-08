@@ -9,6 +9,7 @@ import {
   enqueuePushNotifications,
   notifyBatch,
 } from "@/lib/notifications/service";
+import { formatDateInput } from "@/lib/shared/dates";
 import { errorToLogMetadata, logger } from "@/lib/telemetry/logger";
 
 import CalendarEvent from "@/models/CalendarEvent";
@@ -31,7 +32,15 @@ export async function sendCalendarReminders(now = new Date()) {
       new Date(now.getTime() + FUTURE_WINDOW_MS),
     );
     for (const occurrence of occurrences) {
-      if (getReminderAt(occurrence.startAt, event.allDay) > now) continue;
+      if (
+        occurrence.startAt <= now ||
+        getReminderAt(occurrence.startAt, event.allDay) > now
+      )
+        continue;
+      const day =
+        formatDateInput(occurrence.startAt) === formatDateInput(now)
+          ? "today"
+          : "tomorrow";
       if (
         await CalendarReminderDelivery.exists({
           calendarEventId: event._id,
@@ -64,8 +73,8 @@ export async function sendCalendarReminders(now = new Date()) {
             users.map((user) => ({
               userId: String(user._id),
               type: "calendar_reminder",
-              title: "Calendar event tomorrow",
-              message: `“${event.title}” is coming up tomorrow.`,
+              title: `Calendar event ${day}`,
+              message: `“${event.title}” is coming up ${day}.`,
               link: `/internal/calendar/${event._id}`,
             })),
             { session },

@@ -14,11 +14,10 @@ import {
   type TodayChallengeData,
   type ChallengeEntry,
 } from "@/lib/actions/potd";
-import {
-  IST_OFFSET_MS,
-  PLATFORM_DISPLAY_NAMES,
-  PLATFORM_PROBLEM_URLS,
-} from "@/lib/constants";
+import { PLATFORM_DISPLAY_NAMES, PLATFORM_PROBLEM_URLS } from "@/lib/constants";
+
+import { computeWindowTimes } from "@/lib/potd/schedule";
+import { formatDateInput } from "@/lib/shared/dates";
 
 import { DifficultyBadge } from "@/components/shared/DifficultyBadge";
 import { useRuntimeConfig } from "@/components/layout/Providers";
@@ -82,17 +81,7 @@ export default function DailyChallengeClient({
         return graceEnd;
       }
       // Fallback: EOD IST
-      const istDate = new Date(Date.now() + IST_OFFSET_MS);
-      return new Date(
-        Date.UTC(
-          istDate.getUTCFullYear(),
-          istDate.getUTCMonth(),
-          istDate.getUTCDate(),
-          18,
-          29,
-          59,
-        ),
-      );
+      return computeWindowTimes(formatDateInput(new Date())).windowEnd;
     };
 
     const calculateTimeLeft = () => {

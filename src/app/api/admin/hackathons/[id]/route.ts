@@ -13,6 +13,7 @@ import { parseJson, parseRouteParams } from "@/lib/api/result";
 import { jsonError, jsonOk, jsonResult } from "@/lib/api/result.server";
 import {
   jsonObjectSchema,
+  scheduleTimestampSchema,
   objectIdParamsSchema,
 } from "@/lib/api/schemas/boundary";
 import { invalidateCache } from "@/lib/cache/redis";
@@ -81,11 +82,11 @@ function parseHackathonUpdate(
     if (typeof input.deadline !== "string") {
       return { error: "deadline must be a valid date." };
     }
-    const deadline = new Date(input.deadline);
-    if (Number.isNaN(deadline.getTime())) {
+    const deadline = scheduleTimestampSchema.safeParse(input.deadline);
+    if (!deadline.success) {
       return { error: "deadline must be a valid date." };
     }
-    update.deadline = deadline;
+    update.deadline = new Date(deadline.data);
   }
 
   if (input.status !== undefined) {

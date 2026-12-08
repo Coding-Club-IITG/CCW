@@ -3,10 +3,9 @@ import type { CSSProperties } from "react";
 import { MODULE_ACCENTS, MODULE_BARS } from "@/lib/constants";
 import {
   buildRecruitmentSchedule,
-  recruitmentDateLabel,
   type RecruitmentModuleDto,
 } from "@/lib/recruitment/public";
-import { formatDateTime } from "@/lib/shared/dates";
+import { formatDateTime, formatDayMonth } from "@/lib/shared/dates";
 
 import styles from "./Recruitment.module.scss";
 
@@ -48,7 +47,7 @@ export default function RecruitmentSchedule({
             <div className={styles.axisTicks}>
               {schedule.ticks.map((tick) => (
                 <span key={tick.at} style={{ left: `${tick.position}%` }}>
-                  {recruitmentDateLabel(tick.at)}
+                  {formatDayMonth(tick.at)}
                 </span>
               ))}
             </div>
@@ -107,7 +106,7 @@ export default function RecruitmentSchedule({
                       title={formatDateTime(mark.at)}
                       aria-label={`${mark.kind === "deadline" ? "Submissions close" : `${mark.kind} release`}: ${formatDateTime(mark.at)} IST`}
                     >
-                      {recruitmentDateLabel(mark.at)}
+                      {formatDayMonth(mark.at)}
                     </time>
                   </div>
                 ))}

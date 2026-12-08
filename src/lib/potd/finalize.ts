@@ -14,7 +14,7 @@ import {
 } from "@/lib/potd/derive";
 import { fetchUserSubmissions } from "@/lib/potd/recompute";
 import { findEarliestAcceptedSolveTime } from "@/lib/potd/submit";
-import { windowStartToISTDateStr } from "@/lib/potd/schedule";
+import { formatDateInput } from "@/lib/shared/dates";
 import { isAtCoderAPIReachable } from "@/lib/platforms/atcoder";
 import { isCodeforcesAPIReachable } from "@/lib/platforms/codeforces";
 import { logger } from "@/lib/telemetry/logger";
@@ -65,7 +65,7 @@ export async function buildTimeline(
     const id = c._id.toString();
     challengeDocs.set(id, c);
 
-    const dateStr = windowStartToISTDateStr(c.windowStart);
+    const dateStr = formatDateInput(c.windowStart);
     const isExempt = outageDates.has(dateStr);
 
     deriveChallenges.push({

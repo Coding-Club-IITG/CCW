@@ -1,8 +1,20 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { CONTEST_PLATFORM_DISPLAY_NAMES } from "@/lib/constants";
-import type { ContestPlatform } from "@/lib/constants";
+
+import {
+  APP_TIME_ZONE,
+  CONTEST_PLATFORM_DISPLAY_NAMES,
+  IST_OFFSET_MS,
+  type ContestPlatform,
+} from "@/lib/constants";
+import {
+  formatDateInput,
+  formatDayMonth,
+  formatShortDate,
+  formatTime,
+} from "@/lib/shared/dates";
+
 import type { ContestEntry } from "./CPPageClient";
 import styles from "./ContestCalendar.module.scss";
 
@@ -17,21 +29,6 @@ const PLATFORM_STYLE_KEYS: Record<ContestPlatform, string> = {
   leetcode: "lc",
 };
 
-function get7Days(baseDate: Date): Date[] {
-  const dates: Date[] = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(baseDate);
-    d.setHours(0, 0, 0, 0);
-    d.setDate(baseDate.getDate() + i);
-    dates.push(d);
-  }
-  return dates;
-}
-
-function formatTime(date: Date): string {
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
@@ -40,21 +37,11 @@ function formatDuration(seconds: number): string {
   return `${minutes}m`;
 }
 
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTH_NAMES = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const weekdayLabel = new Intl.DateTimeFormat("en-IN", {
+  weekday: "short",
+  timeZone: APP_TIME_ZONE,
+});
 
 // Timeline spans 00:00 to 24:00
 const HOUR_START = 0;
@@ -64,34 +51,12 @@ const TOTAL_HOURS = HOUR_END - HOUR_START;
 // Hours to display as labels (every 3 hours)
 const HOUR_LABELS = [0, 3, 6, 9, 12, 15, 18, 21];
 
-function getBarPosition(contest: ContestEntry, dayStart: Date) {
-  const start = new Date(contest.startTime);
-  const end = new Date(contest.endTime);
-
-  const dayStartMs = dayStart.getTime();
-  const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
-
-  // Clamp to the day boundaries
-  const barStartMs = Math.max(start.getTime(), dayStartMs);
-  const barEndMs = Math.min(end.getTime(), dayEndMs);
-
-  const topPercent =
-    ((barStartMs - dayStartMs) / (TOTAL_HOURS * 60 * 60 * 1000)) * 100;
-  const heightPercent =
-    ((barEndMs - barStartMs) / (TOTAL_HOURS * 60 * 60 * 1000)) * 100;
-
-  return {
-    top: `${topPercent}%`,
-    height: `${Math.max(heightPercent, 2.5)}%`,
-  };
-}
-
 // Compute side-by-side layout for overlapping contests
 function computeOverlapColumns(dayContests: ContestEntry[], dayStart: Date) {
   if (dayContests.length === 0) return [];
 
   const dayStartMs = dayStart.getTime();
-  const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
+  const dayEndMs = dayStartMs + DAY_MS;
 
   // Get clamped start/end times for each contest in this day
   const items = dayContests.map((contest) => {
@@ -133,21 +98,6 @@ function computeOverlapColumns(dayContests: ContestEntry[], dayStart: Date) {
   return items;
 }
 
-function getCurrentTimePercent(): number {
-  const now = new Date();
-  const hours = now.getHours();
-  const minutes = now.getMinutes();
-  return ((hours * 60 + minutes) / (TOTAL_HOURS * 60)) * 100;
-}
-
-function isSameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
-
 type PopoverState = {
   contest: ContestEntry;
   x: number;
@@ -155,26 +105,25 @@ type PopoverState = {
 } | null;
 
 export default function ContestCalendar({ contests }: Props) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
+  const [now, setNow] = useState(() => new Date());
   const [weekOffset, setWeekOffset] = useState(0);
-  const [timePercent, setTimePercent] = useState(getCurrentTimePercent);
   const [popover, setPopover] = useState<PopoverState>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
 
-  const weekStart = new Date(today);
-  // Always start on Sunday
-  weekStart.setDate(today.getDate() - today.getDay() + weekOffset * 7);
-  const days = get7Days(weekStart);
-
-  // Check if today falls within the current displayed week
-  const showTimeLine = days.some((d) => isSameDay(d, today));
+  const calendarDate = new Date(formatDateInput(now));
+  const todayStart = calendarDate.getTime() - IST_OFFSET_MS;
+  const weekStart =
+    todayStart + (weekOffset * 7 - calendarDate.getUTCDay()) * DAY_MS;
+  const days = Array.from(
+    { length: 7 },
+    (_, i) => new Date(weekStart + i * DAY_MS),
+  );
+  const timePercent = ((now.getTime() - todayStart) / DAY_MS) * 100;
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setTimePercent(getCurrentTimePercent());
+      setNow(new Date());
     }, 60_000);
     return () => clearInterval(interval);
   }, []);
@@ -190,7 +139,7 @@ export default function ContestCalendar({ contests }: Props) {
     const end = new Date(contest.endTime);
     for (let i = 0; i < 7; i++) {
       const dayStart = days[i];
-      const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+      const dayEnd = new Date(dayStart.getTime() + DAY_MS);
       // Contest overlaps this day if it starts before day end and ends after day start
       if (start < dayEnd && end > dayStart) {
         contestsByDay.get(i)!.push(contest);
@@ -251,7 +200,7 @@ export default function ContestCalendar({ contests }: Props) {
       <div className={styles.timeline}>
         {/* Time axis */}
         <div className={styles.timeAxis}>
-          <div className={styles.timeAxisHeader} />
+          <div className={styles.timeAxisHeader}>IST</div>
           <div className={styles.timeAxisBody}>
             {HOUR_LABELS.map((hour) => (
               <div
@@ -276,7 +225,7 @@ export default function ContestCalendar({ contests }: Props) {
         {/* Day columns */}
         {days.map((date, i) => {
           const dayContests = contestsByDay.get(i) || [];
-          const isToday = isSameDay(date, today);
+          const isToday = date.getTime() === todayStart;
 
           return (
             <div
@@ -285,11 +234,9 @@ export default function ContestCalendar({ contests }: Props) {
             >
               <div className={styles.dayHeader}>
                 <span className={styles.dayName}>
-                  {DAY_NAMES[date.getDay()]}
+                  {weekdayLabel.format(date)}
                 </span>
-                <span className={styles.dayDate}>
-                  {MONTH_NAMES[date.getMonth()]} {date.getDate()}
-                </span>
+                <span className={styles.dayDate}>{formatDayMonth(date)}</span>
               </div>
               <div className={styles.dayBody}>
                 {/* Hour gridlines */}
@@ -304,7 +251,7 @@ export default function ContestCalendar({ contests }: Props) {
                 ))}
 
                 {/* Current time indicator */}
-                {isToday && showTimeLine && (
+                {isToday && (
                   <div
                     className={styles.currentTimeLine}
                     style={{ top: `${timePercent}%` }}
@@ -313,8 +260,7 @@ export default function ContestCalendar({ contests }: Props) {
 
                 {/* Contest bars */}
                 {computeOverlapColumns(dayContests, date).map(
-                  ({ contest, col, totalCols }) => {
-                    const pos = getBarPosition(contest, date);
+                  ({ contest, start, end, col, totalCols }) => {
                     const platformKey =
                       PLATFORM_STYLE_KEYS[
                         contest.platform as ContestPlatform
@@ -330,8 +276,8 @@ export default function ContestCalendar({ contests }: Props) {
                         rel="noopener noreferrer"
                         className={`${styles.contestBar} ${styles[platformKey]}`}
                         style={{
-                          top: pos.top,
-                          height: pos.height,
+                          top: `${((start - date.getTime()) / DAY_MS) * 100}%`,
+                          height: `${Math.max(((end - start) / DAY_MS) * 100, 2.5)}%`,
                           left: `${leftPercent}%`,
                           width: `${widthPercent}%`,
                         }}
@@ -344,7 +290,7 @@ export default function ContestCalendar({ contests }: Props) {
                           ] || contest.platform}
                         </span>
                         <span className={styles.barTime}>
-                          {formatTime(new Date(contest.startTime))}
+                          {formatTime(new Date(start))}
                         </span>
                       </a>
                     );
@@ -377,18 +323,17 @@ export default function ContestCalendar({ contests }: Props) {
           <div className={styles.popoverName}>{popover.contest.name}</div>
           <div className={styles.popoverMeta}>
             <span>
-              {formatTime(new Date(popover.contest.startTime))} -{" "}
-              {formatTime(new Date(popover.contest.endTime))}
+              {formatTime(popover.contest.startTime)} -{" "}
+              {formatTime(popover.contest.endTime)}
             </span>
             <span className={styles.popoverDot}>•</span>
             <span>{formatDuration(popover.contest.durationSeconds)}</span>
           </div>
           <div className={styles.popoverDate}>
-            {new Date(popover.contest.startTime).toLocaleDateString(undefined, {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-            })}
+            {formatShortDate(popover.contest.startTime)}
+            {formatDateInput(popover.contest.startTime) !==
+              formatDateInput(popover.contest.endTime) &&
+              ` – ${formatShortDate(popover.contest.endTime)}`}
           </div>
         </div>
       )}

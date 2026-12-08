@@ -33,7 +33,7 @@ export async function sendPOTDReminders() {
   const sevenHoursLater = new Date(now.getTime() + 7 * 60 * 60 * 1000);
 
   const challenges = await DailyChallenge.find({
-    windowEnd: { $gte: sixHoursLater, $lte: sevenHoursLater },
+    windowEnd: { $gte: sixHoursLater, $lt: sevenHoursLater },
   })
     .select("_id difficulty")
     .lean<ReminderChallenge[]>();

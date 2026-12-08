@@ -23,10 +23,16 @@ const querySchema = z
     from: z.iso.datetime({ offset: true }).optional(),
     to: z.iso.datetime({ offset: true }).optional(),
   })
-  .refine((value) => !value.from || !value.to || value.from <= value.to, {
-    message: "The start date must not be after the end date.",
-    path: ["from"],
-  });
+  .refine(
+    (value) =>
+      !value.from ||
+      !value.to ||
+      Date.parse(value.from) <= Date.parse(value.to),
+    {
+      message: "The start date must not be after the end date.",
+      path: ["from"],
+    },
+  );
 
 export async function GET(request: NextRequest) {
   try {

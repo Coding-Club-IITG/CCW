@@ -16,6 +16,16 @@ export const imageAssetParamsSchema = z.object({
   id: z.string().regex(/^[0-9a-f-]+\.(?:png|jpe?g|gif|webp|avif)$/i),
 });
 
+/** UTC or offset timestamps, with IST for calendar dates from schedule forms */
+export const scheduleTimestampSchema = z
+  .union([
+    z.iso.datetime({ offset: true }),
+    z.iso.datetime({ local: true }).transform((value) => `${value}+05:30`),
+    z.iso.date().transform((value) => `${value}T00:00:00+05:30`),
+  ])
+  .pipe(z.coerce.date())
+  .transform((date) => date.toISOString());
+
 export const paginationQueryFields = {
   page: z.string().regex(/^\d+$/, "page must be a positive integer").optional(),
   limit: z

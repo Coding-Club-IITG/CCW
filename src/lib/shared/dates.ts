@@ -1,5 +1,36 @@
 import { APP_TIME_ZONE } from "@/lib/constants";
 
+const dayMonthFormatter = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "short",
+  timeZone: APP_TIME_ZONE,
+});
+
+export function formatDayMonth(
+  date: Date | string | number,
+  weekday?: "short" | "long",
+) {
+  const formatter = weekday
+    ? new Intl.DateTimeFormat("en-IN", {
+        day: "numeric",
+        month: "short",
+        weekday,
+        timeZone: APP_TIME_ZONE,
+      })
+    : dayMonthFormatter;
+  return formatter.format(new Date(date));
+}
+
+const timeFormatter = new Intl.DateTimeFormat("en-IN", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: APP_TIME_ZONE,
+});
+
+export function formatTime(date: Date | string) {
+  return timeFormatter.format(new Date(date)).toLowerCase();
+}
+
 /** Day, full month and year in IST, Eg. "17 August 2026" */
 export function formatDate(date: Date | string) {
   return new Intl.DateTimeFormat("en-IN", {
@@ -57,13 +88,14 @@ export function formatMonthYear(date?: Date | string | null) {
 }
 
 /** ISO calendar date in IST for date inputs and day comparisons */
+const dateInputFormatter = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: APP_TIME_ZONE,
+});
 export function formatDateInput(date: Date | string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    timeZone: APP_TIME_ZONE,
-  }).format(new Date(date));
+  return dateInputFormatter.format(new Date(date));
 }
 
 /** Datetime-local value in IST, independent of the browser timezone */

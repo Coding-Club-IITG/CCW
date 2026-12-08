@@ -2,7 +2,8 @@
  * Pure helpers for the public events archive
  */
 
-import { APP_TIME_ZONE, type EventRecurrenceType } from "@/lib/constants";
+import type { EventRecurrenceType } from "@/lib/constants";
+import { formatDateInput, formatMonthYear } from "@/lib/shared/dates";
 
 export const EVENT_VIEWS = ["posters", "timeline"] as const;
 export type EventView = (typeof EVENT_VIEWS)[number];
@@ -54,75 +55,16 @@ export function eventsHref(
   return queryString ? `/events?${queryString}` : "/events";
 }
 
-const IST = { timeZone: APP_TIME_ZONE } as const;
-
-/** Day of the month in IST */
-export function istDay(value: Date | string): string {
-  return new Intl.DateTimeFormat("en-IN", { ...IST, day: "numeric" }).format(
-    new Date(value),
-  );
-}
-
-/** Start time in IST. Empty for all-day events. */
-export function istTime(value: Date | string, allDay: boolean): string {
-  if (allDay) return "All day";
-  return new Intl.DateTimeFormat("en-IN", {
-    ...IST,
-    hour: "numeric",
-    minute: "2-digit",
-  })
-    .format(new Date(value))
-    .toLowerCase();
-}
-
-/** Long-form calendar date in IST, without time */
-export function istLongDate(value: Date | string): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    ...IST,
-    dateStyle: "long",
-  }).format(new Date(value));
-}
-
-/** Long-form event date in IST, with time */
-export function istEventWhen(value: Date | string, allDay: boolean): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    ...IST,
-    dateStyle: "long",
-    ...(allDay ? {} : { timeStyle: "short" as const }),
-  }).format(new Date(value));
-}
-
-/** Month grouping key and label, Eg. "2026-09" / "Sep 2026" */
-export function istMonthKey(value: Date | string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    ...IST,
-    year: "numeric",
-    month: "2-digit",
-  }).formatToParts(new Date(value));
-  const year = parts.find((part) => part.type === "year")?.value ?? "";
-  const month = parts.find((part) => part.type === "month")?.value ?? "";
-  return `${year}-${month}`;
-}
-
-// Month abbreviations follow the platform ICU data
-export function istMonthLabel(value: Date | string): string {
-  return new Intl.DateTimeFormat("en-IN", {
-    ...IST,
-    month: "short",
-    year: "numeric",
-  }).format(new Date(value));
-}
-
 /** Group events into month buckets, preserving the order they arrive in */
 export function groupByMonth<T extends { startDate: string }>(
   events: T[],
 ): Array<{ key: string; label: string; items: T[] }> {
   const buckets = new Map<string, { key: string; label: string; items: T[] }>();
   for (const event of events) {
-    const key = istMonthKey(event.startDate);
+    const key = formatDateInput(event.startDate).slice(0, 7);
     let bucket = buckets.get(key);
     if (!bucket) {
-      bucket = { key, label: istMonthLabel(event.startDate), items: [] };
+      bucket = { key, label: formatMonthYear(`${key}-01`), items: [] };
       buckets.set(key, bucket);
     }
     bucket.items.push(event);

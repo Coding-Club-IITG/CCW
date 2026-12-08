@@ -484,16 +484,12 @@ export default function CreateRoomModal({
   };
 
   const handleTimeAdd = (mins: number) => {
-    const date = new Date();
-
-    date.setMinutes(date.getMinutes() + mins);
+    const date = new Date(Date.now() + mins * 60_000);
     setFormData({ ...formData, startTime: formatDateTimeInput(date) });
   };
 
   const handleRegTimeAdd = (mins: number) => {
-    const date = new Date();
-
-    date.setMinutes(date.getMinutes() + mins);
+    const date = new Date(Date.now() + mins * 60_000);
     setFormData({
       ...formData,
       registrationStartTime: formatDateTimeInput(date),

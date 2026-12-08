@@ -12,7 +12,7 @@ import { auditActor, auditedTransaction } from "@/lib/audit/index";
 import { summarizePOTD } from "@/lib/audit/summary";
 import { err as appError, ok } from "@/lib/api/result";
 import { auth } from "@/lib/auth/server";
-import { IST_OFFSET_MS, type Platform } from "@/lib/constants";
+import type { Platform } from "@/lib/constants";
 import { connectMongoDB } from "@/lib/db/mongodb";
 import { getProblemById } from "@/lib/platforms/atcoder";
 import {
@@ -21,11 +21,8 @@ import {
 } from "@/lib/platforms/problemContent";
 import { syncUserChallenge } from "@/lib/potd/finalize";
 import { fetchUserSubmissions } from "@/lib/potd/recompute";
-import {
-  computeWindowTimes,
-  getTodayISTDateStr,
-  windowStartToISTDateStr,
-} from "@/lib/potd/schedule";
+import { computeWindowTimes, getAvailableDates } from "@/lib/potd/schedule";
+import { formatDateInput } from "@/lib/shared/dates";
 import { getRedis } from "@/lib/db/redis";
 import { errorToLogMetadata, logger } from "@/lib/telemetry/logger";
 
@@ -133,19 +130,14 @@ async function setDailyProblemAction(
   )
     return appError("VALIDATION_ERROR", "Invalid date value");
 
-  const todayIST = getTodayISTDateStr();
-  if (dateStr < todayIST)
+  const availableDates = getAvailableDates();
+  if (dateStr < availableDates[0])
     return appError(
       "VALIDATION_ERROR",
       "Cannot schedule problems for past dates",
     );
 
-  const tenDaysAhead = (() => {
-    const d = new Date(Date.now() + IST_OFFSET_MS);
-    d.setUTCDate(d.getUTCDate() + 10);
-    return d.toISOString().slice(0, 10);
-  })();
-  if (dateStr > tenDaysAhead)
+  if (dateStr > availableDates[availableDates.length - 1])
     return appError(
       "VALIDATION_ERROR",
       "Cannot schedule more than 10 days in advance",
@@ -193,7 +185,7 @@ async function setDailyProblemAction(
         problem: existingProblem._id,
       });
       if (previousUsage && !force) {
-        const usedDate = windowStartToISTDateStr(previousUsage.windowStart);
+        const usedDate = formatDateInput(previousUsage.windowStart);
         return appError(
           "CONFLICT",
           `This problem was already used for a POTD on ${usedDate}. Set it again?`,
@@ -264,7 +256,7 @@ async function setDailyProblemAction(
         problem: existingProblem._id,
       });
       if (previousUsage && !force) {
-        const usedDate = windowStartToISTDateStr(previousUsage.windowStart);
+        const usedDate = formatDateInput(previousUsage.windowStart);
         return appError(
           "CONFLICT",
           `This problem was already used for a POTD on ${usedDate}. Set it again?`,
@@ -418,7 +410,7 @@ async function getScheduledChallengesAction() {
 
   await connectMongoDB();
 
-  const todayIST = getTodayISTDateStr();
+  const todayIST = formatDateInput(new Date());
   const { windowStart: todayWindowStart } = computeWindowTimes(todayIST);
   // Show today + up to 10 days ahead
   const futureLimit = new Date(
@@ -433,7 +425,7 @@ async function getScheduledChallengesAction() {
 
   const data: ScheduledChallenge[] = challenges.map((challenge) => {
     const problem = challenge.problem;
-    const istDate = windowStartToISTDateStr(challenge.windowStart);
+    const istDate = formatDateInput(challenge.windowStart);
     return {
       id: challenge._id.toString(),
       dateStr: istDate,
@@ -484,7 +476,7 @@ async function deleteScheduledChallengeAction(challengeId: string) {
         { session: transaction },
       );
       const problem = current.problem as unknown as POTDProblemRecord;
-      const date = windowStartToISTDateStr(current.windowStart);
+      const date = formatDateInput(current.windowStart);
       return {
         result: undefined,
         audit: {

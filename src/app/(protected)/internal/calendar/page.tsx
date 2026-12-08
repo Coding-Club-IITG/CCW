@@ -4,22 +4,14 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { listCalendarEvents } from "@/lib/actions/calendar";
 import { getCreatableCalendarScopes } from "@/lib/access/calendar";
-import { APP_TIME_ZONE } from "@/lib/constants";
+import { occurrenceEndExclusive } from "@/lib/calendar/schedule";
+import { formatDateInput } from "@/lib/shared/dates";
 import { parseManagedModules } from "@/lib/users/roles";
 
 import CalendarView from "@/components/calendar/CalendarView";
 import type { CalendarEventView } from "@/components/calendar/types";
 
 import styles from "./Calendar.module.scss";
-
-function validMonth(value?: string) {
-  if (value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return value;
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: APP_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-  }).format(new Date());
-}
 
 export default async function CalendarPage({
   searchParams,
@@ -33,7 +25,10 @@ export default async function CalendarPage({
 }) {
   const query = await searchParams;
   const timeFilter = query.time ?? "all";
-  const month = validMonth(query.month);
+  const month =
+    query.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month)
+      ? query.month
+      : formatDateInput(new Date()).slice(0, 7);
   const [year, monthNumber] = month.split("-").map(Number);
   const start = new Date(`${month}-01T00:00:00+05:30`);
   const endMonth = new Date(Date.UTC(year, monthNumber, 1));
@@ -57,25 +52,23 @@ export default async function CalendarPage({
     events = events.filter((event) => event.scope === "general");
   if (query.scope === "module")
     events = events.filter((event) => event.scope === "module");
-  const now = new Date().toISOString();
-  if (timeFilter === "upcoming")
+  const now = Date.now();
+  if (timeFilter === "past" || timeFilter === "upcoming") {
     events = events
       .map((event) => ({
         ...event,
-        occurrences: event.occurrences.filter(
-          (occurrence) => occurrence.startAt >= now,
-        ),
+        occurrences: event.occurrences.filter((occurrence) => {
+          const ended =
+            occurrenceEndExclusive(
+              occurrence.startAt,
+              occurrence.endAt,
+              event.allDay,
+            ) <= now;
+          return timeFilter === "past" ? ended : !ended;
+        }),
       }))
       .filter((event) => event.occurrences.length > 0);
-  if (timeFilter === "past")
-    events = events
-      .map((event) => ({
-        ...event,
-        occurrences: event.occurrences.filter(
-          (occurrence) => occurrence.startAt < now,
-        ),
-      }))
-      .filter((event) => event.occurrences.length > 0);
+  }
   const filterHref = (changes: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
     params.set("month", month);

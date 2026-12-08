@@ -1,7 +1,7 @@
 import { RefreshCw, ExternalLink } from "lucide-react";
 
 import { PLATFORM_PROBLEM_URLS } from "@/lib/constants";
-import { formatDate } from "@/lib/potd/schedule";
+import { formatDayMonth } from "@/lib/shared/dates";
 import type { POTDCandidateResult } from "@/lib/actions/admin/potd";
 
 import { DifficultyBadge } from "@/components/shared/DifficultyBadge";
@@ -30,7 +30,7 @@ export function CandidateProblemCard({
       <div className={styles.candidateHeader}>
         <div className={styles.candidateMeta}>
           <span className={styles.dateText}>
-            {isToday ? "Today" : formatDate(item.dateStr, "short")}
+            {isToday ? "Today" : formatDayMonth(item.dateStr, "short")}
           </span>
           <DifficultyBadge difficulty={item.difficulty} />
           <span className={styles.ratingTarget}>

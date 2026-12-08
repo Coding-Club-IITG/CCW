@@ -13,6 +13,10 @@ describe("formatEventDate", () => {
     ).toContain("8:00 pm");
   });
 
+  it("displays the IST date when an all-day event starts on the previous UTC date", () => {
+    expect(formatEventDate("2026-09-12T18:30:00Z")).toBe("13 September 2026");
+  });
+
   it("does not throw when legacy cached data contains an invalid date", () => {
     expect(formatEventDate("not-a-date", undefined, false)).toBe(
       "Date unavailable",

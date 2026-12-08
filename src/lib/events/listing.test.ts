@@ -6,12 +6,6 @@ import {
   eventView,
   eventsHref,
   groupByMonth,
-  istDay,
-  istEventWhen,
-  istLongDate,
-  istMonthKey,
-  istMonthLabel,
-  istTime,
   recurrenceLabel,
 } from "./listing";
 
@@ -72,35 +66,14 @@ describe("eventsHref", () => {
   });
 });
 
-describe("IST formatting", () => {
-  // 2026-09-12T18:30Z is 2026-09-13T00:00 IST, so the date rolls over.
-  const crossesMidnight = "2026-09-12T18:30:00.000Z";
-
-  it("formats the day in IST, not UTC", () => {
-    expect(istDay(crossesMidnight)).toBe("13");
-    expect(istDay("2026-09-12T13:30:00.000Z")).toBe("12");
-  });
-
-  it("formats the start time in IST", () => {
-    expect(istTime("2026-09-12T13:30:00.000Z", false)).toBe("7:00 pm");
-  });
-
-  it("labels all-day events instead of showing a time", () => {
-    expect(istTime("2026-09-12T13:30:00.000Z", true)).toBe("All day");
-  });
-
-  it("keeps date facts and all-day summaries free of duplicate times", () => {
-    const value = "2026-09-12T13:30:00.000Z";
-    expect(istLongDate(value)).toBe("12 September 2026");
-    expect(istEventWhen(value, true)).toBe("12 September 2026");
-    expect(istEventWhen(value, false)).toBe("12 September 2026 at 7:00 pm");
-  });
-
+describe("IST month grouping", () => {
   it("derives the month bucket in IST", () => {
-    expect(istMonthKey("2026-09-30T18:30:00.000Z")).toBe("2026-10");
-    // ICU abbreviates September as "Sept".
-    expect(istMonthLabel("2026-09-12T13:30:00.000Z")).toBe("Sept 2026");
-    expect(istMonthLabel("2026-08-09T13:30:00.000Z")).toBe("Aug 2026");
+    expect(
+      groupByMonth([{ startDate: "2026-09-30T18:30:00.000Z" }])[0],
+    ).toMatchObject({ key: "2026-10", label: "Oct 2026" });
+    expect(
+      groupByMonth([{ startDate: "2026-09-12T13:30:00.000Z" }])[0].label,
+    ).toBe("Sept 2026");
   });
 });
 

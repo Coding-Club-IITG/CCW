@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { expectAppData } from "@/lib/api/result";
 import { getEventStatus } from "@/lib/events/status";
-import { APP_TIME_ZONE } from "@/lib/constants";
+import { formatEventDate } from "@/lib/events/date";
 import type {
   EventPublicationStatus,
   EventRecurrenceType,
@@ -29,35 +29,6 @@ interface EventItem {
   recurrenceCount?: number;
   status: EventPublicationStatus;
   calendarEventId: string;
-}
-
-function formatEventDate(startDate: string, endDate?: string, allDay = true) {
-  const formatOptions: Intl.DateTimeFormatOptions = {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  };
-
-  const formattedStart = allDay
-    ? new Date(startDate).toLocaleDateString("en-IN", formatOptions)
-    : new Intl.DateTimeFormat("en-IN", {
-        timeZone: APP_TIME_ZONE,
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(startDate));
-
-  if (!endDate) {
-    return formattedStart;
-  }
-
-  const formattedEnd = allDay
-    ? new Date(endDate).toLocaleDateString("en-IN", formatOptions)
-    : new Intl.DateTimeFormat("en-IN", {
-        timeZone: APP_TIME_ZONE,
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(endDate));
-  return `${formattedStart} - ${formattedEnd}`;
 }
 
 export default function AdminEventsPage() {

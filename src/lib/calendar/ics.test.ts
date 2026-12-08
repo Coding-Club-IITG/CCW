@@ -127,6 +127,19 @@ describe("buildEventIcs", () => {
     expect(ics).toContain("RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=5");
   });
 
+  it("exports early-morning monthly occurrences on the scheduled IST day", () => {
+    const ics = buildEventIcs({
+      ...base,
+      startAt: new Date("2027-01-30T19:00:00Z"),
+      endAt: undefined,
+      recurrenceType: "monthly",
+      recurrenceCount: 3,
+    });
+    expect(ics).toContain("RDATE:20270330T190000Z");
+    expect(ics).toContain("RDATE:20270530T190000Z");
+    expect(ics).not.toContain("RRULE");
+  });
+
   it("escapes reserved characters in free text", () => {
     const ics = buildEventIcs({
       ...base,

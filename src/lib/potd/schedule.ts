@@ -2,7 +2,7 @@
  * POTD challenge windows and date formatting
  */
 
-import { IST_OFFSET_MS } from "@/lib/constants";
+import { formatDateInput } from "@/lib/shared/dates";
 
 /**
  * Given IST date string, compute the three window timestamps
@@ -27,48 +27,11 @@ export function computeWindowTimes(dateStr: string): {
 }
 
 /**
- * Returns the current IST date string (YYYY-MM-DD)
- */
-export function getTodayISTDateStr(): string {
-  return new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-/**
- * Converts a `windowStart` timestamp (18:30 UTC of the *previous* calendar day)
- * to the corresponding IST date string
- * windowStart is exactly 00:00 IST on the challenge date (18:30 UTC on day-1
- * = 00:00 IST on day). Adding IST_OFFSET_MS (5h30m) shifts it to 00:00 UTC
- * of the challenge date, so slicing the ISO string gives the correct IST date.
- */
-export function windowStartToISTDateStr(windowStart: Date | string): string {
-  const ms = new Date(windowStart).getTime() + IST_OFFSET_MS;
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
-/**
  * Returns today + the next 10 days as IST date strings
  */
 export function getAvailableDates(): string[] {
-  const dates: string[] = [];
-  for (let i = 0; i <= 10; i++) {
-    const istDate = new Date(Date.now() + IST_OFFSET_MS);
-    istDate.setUTCDate(istDate.getUTCDate() + i);
-    dates.push(istDate.toISOString().slice(0, 10));
-  }
-  return dates;
-}
-
-/**
- * Formats a YYYY-MM-DD date string into a human-readable label
- */
-export function formatDate(
-  dateStr: string,
-  weekday?: "short" | "long",
-): string {
-  return new Date(dateStr + "T00:00:00Z").toLocaleDateString("en-US", {
-    weekday: weekday ?? undefined,
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+  const today = Date.now();
+  return Array.from({ length: 11 }, (_, offset) =>
+    formatDateInput(new Date(today + offset * 86_400_000)),
+  );
 }

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { getPastProblems, type PastProblemEntry } from "@/lib/actions/potd";
 import { PLATFORM_DISPLAY_NAMES, PLATFORM_PROBLEM_URLS } from "@/lib/constants";
-import { windowStartToISTDateStr } from "@/lib/potd/schedule";
 import { formatShortDate } from "@/lib/shared/dates";
 
 import EmptyState from "@/components/shared/EmptyState";
@@ -107,9 +106,7 @@ export default function PastProblemsClient({
             </thead>
             <tbody>
               {pastProblems.map((problem) => {
-                const dateLabel = formatShortDate(
-                  `${windowStartToISTDateStr(problem.windowStart)}T00:00:00+05:30`,
-                );
+                const dateLabel = formatShortDate(problem.windowStart);
                 const problemUrl = PLATFORM_PROBLEM_URLS[problem.platform](
                   problem.problem.contestId,
                   problem.problem.problemIndex,

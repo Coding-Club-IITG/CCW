@@ -12,7 +12,8 @@ import {
   fetchCodeforcesProblemHtml,
   fetchProblemContent,
 } from "@/lib/platforms/problemContent";
-import { computeWindowTimes, getTodayISTDateStr } from "@/lib/potd/schedule";
+import { computeWindowTimes } from "@/lib/potd/schedule";
+import { formatDateInput } from "@/lib/shared/dates";
 
 import { connect, DailyChallenge, disconnect, Problem } from "./_potd-shared";
 
@@ -28,7 +29,7 @@ const useFetcher = args.includes("--fetcher");
 async function main(): Promise<void> {
   await connect();
 
-  const today = getTodayISTDateStr();
+  const today = formatDateInput(new Date());
   const { windowStart } = computeWindowTimes(today);
   const futureLimit = new Date(
     windowStart.getTime() + 11 * 24 * 60 * 60 * 1000,

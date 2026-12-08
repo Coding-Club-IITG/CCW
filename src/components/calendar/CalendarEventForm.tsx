@@ -6,8 +6,9 @@ import {
   createCalendarEvent,
   updateCalendarEvent,
 } from "@/lib/actions/calendar";
-import { APP_TIME_ZONE, EVENT_RECURRENCE_TYPES } from "@/lib/constants";
+import { EVENT_RECURRENCE_TYPES } from "@/lib/constants";
 import type { CalendarScopeTarget } from "@/lib/access/calendar";
+import { formatDateTimeInput } from "@/lib/shared/dates";
 import MarkdownEditor from "@/components/shared/MarkdownEditor";
 import styles from "./CalendarEventForm.module.scss";
 
@@ -31,21 +32,8 @@ interface InitialCalendarEvent {
 
 function istParts(value?: string) {
   if (!value) return { date: "", time: "" };
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: APP_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(value));
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return {
-    date: `${get("year")}-${get("month")}-${get("day")}`,
-    time: `${get("hour")}:${get("minute")}`,
-  };
+  const [date, time] = formatDateTimeInput(value).split("T");
+  return { date, time };
 }
 
 export default function CalendarEventForm({
@@ -172,7 +160,7 @@ export default function CalendarEventForm({
         </label>
         {!form.allDay && (
           <label>
-            Start time
+            Start time (IST)
             <input
               type="time"
               value={form.startTime}
@@ -191,7 +179,7 @@ export default function CalendarEventForm({
         </label>
         {!form.allDay && form.endDate && (
           <label>
-            End time
+            End time (IST)
             <input
               type="time"
               value={form.endTime}

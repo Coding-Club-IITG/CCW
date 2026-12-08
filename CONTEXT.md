@@ -110,6 +110,9 @@ fields?, requestId? } }`. HTTP routes derive their status from the stable
   including best-effort Web Push delivery through BullMQ.
 - The standalone worker runs scheduled synchronization, reminder, cleanup, and
   contest-processing jobs.
+- Schedules and calendar-day filters use IST. Persisted instants and API timestamps use UTC.
+- Monthly calendar events repeat on the same IST day of the month,
+  skipping months that lack that day. All-day end dates include the entire final day.
 - Internal calendar events are the scheduling source of truth. Public event
   drafts and publications are linked one-to-one to calendar records.
   The linked calendar location is displayed publicly, while its external

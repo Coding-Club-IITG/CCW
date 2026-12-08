@@ -4,7 +4,11 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { appErrorMessage, expectAppData } from "@/lib/api/result";
-import { formatDate } from "@/lib/shared/dates";
+import {
+  formatDateTime,
+  formatDateTimeInput,
+  parseDateTimeInput,
+} from "@/lib/shared/dates";
 
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import Pagination from "@/components/shared/Pagination";
@@ -88,7 +92,7 @@ export default function AdminHackathonsPage() {
     setMaxMembers(h.maxMembers);
     setSkills(h.skills.join(", "));
     setWebsiteUrl(h.websiteUrl);
-    setDeadline(h.deadline ? h.deadline.slice(0, 16) : "");
+    setDeadline(h.deadline ? formatDateTimeInput(h.deadline) : "");
     setDescription(h.description || "");
     setEditingId(h._id);
     setShowForm(true);
@@ -97,9 +101,17 @@ export default function AdminHackathonsPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const deadlineAt = parseDateTimeInput(deadline);
+    if (!deadlineAt) {
+      setError("Enter a valid deadline in IST.");
+      return;
+    }
     setSubmitting(true);
     setError("");
 
+    const existing = hackathons.find((item) => item._id === editingId);
+    const deadlineChanged =
+      !existing || deadline !== formatDateTimeInput(existing.deadline);
     const payload = {
       name,
       organization,
@@ -110,7 +122,7 @@ export default function AdminHackathonsPage() {
         .map((s) => s.trim())
         .filter(Boolean),
       websiteUrl,
-      deadline,
+      ...(deadlineChanged ? { deadline: deadlineAt.toISOString() } : {}),
       description,
     };
 
@@ -228,7 +240,7 @@ export default function AdminHackathonsPage() {
               />
             </div>
             <div className={styles.field}>
-              <label>Deadline *</label>
+              <label>Deadline (IST) *</label>
               <input
                 type="datetime-local"
                 value={deadline}
@@ -308,7 +320,7 @@ export default function AdminHackathonsPage() {
                       ? h.maxMembers
                       : `${h.minMembers}-${h.maxMembers}`}
                   </span>
-                  <span>Deadline: {formatDate(h.deadline)}</span>
+                  <span>Deadline: {formatDateTime(h.deadline)} IST</span>
                 </div>
                 {h.skills.length > 0 && (
                   <div className={styles.skills}>

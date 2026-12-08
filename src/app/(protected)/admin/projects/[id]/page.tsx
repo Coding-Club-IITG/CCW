@@ -35,11 +35,6 @@ interface ProjectData {
   contributors?: string[];
 }
 
-function toMonthInput(date: string) {
-  const parsed = new Date(date);
-  return `${parsed.getUTCFullYear()}-${String(parsed.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
 export default function EditProjectPage({
   params,
 }: {
@@ -88,7 +83,7 @@ export default function EditProjectPage({
         setCoverFocalPoint(
           project.coverFocalPoint || DEFAULT_IMAGE_FOCAL_POINT,
         );
-        setDate(project.date ? toMonthInput(project.date) : "");
+        setDate(project.date?.slice(0, 7) ?? "");
         setModule(project.module || PROJECT_MODULES[0]);
         setStatus(project.status || PROJECT_STATUSES[0]);
         setTags(project.tags ?? []);

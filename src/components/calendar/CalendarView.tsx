@@ -1,6 +1,12 @@
 import Link from "next/link";
 
-import { APP_TIME_ZONE } from "@/lib/constants";
+import { occurrenceEndExclusive } from "@/lib/calendar/schedule";
+
+import {
+  formatDateInput,
+  formatDayMonth,
+  formatTime,
+} from "@/lib/shared/dates";
 
 import type { CalendarEventView, CalendarOccurrenceView } from "./types";
 import styles from "./CalendarView.module.scss";
@@ -10,47 +16,21 @@ interface Props {
   events: CalendarEventView[];
 }
 
-const IST_FORMAT = new Intl.DateTimeFormat("en-IN", {
-  timeZone: APP_TIME_ZONE,
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-const IST_DATE_FORMAT = new Intl.DateTimeFormat("en-IN", {
-  timeZone: APP_TIME_ZONE,
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-});
-
-function monthParts(value: string) {
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
-  const now = new Date();
-  return match
-    ? { year: Number(match[1]), month: Number(match[2]) - 1 }
-    : { year: now.getUTCFullYear(), month: now.getUTCMonth() };
-}
-
 function monthKey(year: number, month: number) {
   const date = new Date(Date.UTC(year, month, 1));
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-function istDateKey(value: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: APP_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date(value));
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
-}
-
-function occurrenceDateKeys(occurrence: CalendarOccurrenceView) {
-  const start = istDateKey(occurrence.startAt);
-  const end = istDateKey(occurrence.endAt ?? occurrence.startAt);
+function occurrenceDateKeys(
+  occurrence: CalendarOccurrenceView,
+  allDay: boolean,
+) {
+  const start = formatDateInput(occurrence.startAt);
+  const end = formatDateInput(
+    new Date(
+      occurrenceEndExclusive(occurrence.startAt, occurrence.endAt, allDay) - 1,
+    ),
+  );
   const keys: string[] = [];
   const cursor = new Date(`${start}T00:00:00.000Z`);
   const last = new Date(`${end}T00:00:00.000Z`);
@@ -80,10 +60,8 @@ function EventLink({
       {!compact && (
         <>
           <span className={styles.eventMeta}>
-            {IST_DATE_FORMAT.format(new Date(occurrence.startAt))} ·{" "}
-            {event.allDay
-              ? "All day"
-              : IST_FORMAT.format(new Date(occurrence.startAt))}
+            {formatDayMonth(occurrence.startAt, "short")} ·{" "}
+            {event.allDay ? "All day" : formatTime(occurrence.startAt)}
             {event.location ? ` · ${event.location}` : ""}
           </span>
           <span className={styles.scopeBadge}>{event.module ?? "General"}</span>
@@ -94,8 +72,9 @@ function EventLink({
 }
 
 export default function CalendarView({ initialMonth, events }: Props) {
-  const { year, month } = monthParts(initialMonth);
-  const todayKey = istDateKey(new Date().toISOString());
+  const [year, monthNumber] = initialMonth.split("-").map(Number);
+  const month = monthNumber - 1;
+  const todayKey = formatDateInput(new Date());
   const firstDay = new Date(Date.UTC(year, month, 1));
   const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const offset = firstDay.getUTCDay();
@@ -111,7 +90,7 @@ export default function CalendarView({ initialMonth, events }: Props) {
   >();
   for (const event of events) {
     for (const occurrence of event.occurrences) {
-      for (const key of occurrenceDateKeys(occurrence)) {
+      for (const key of occurrenceDateKeys(occurrence, event.allDay)) {
         const values = byDate.get(key) ?? [];
         values.push({ event, occurrence });
         byDate.set(key, values);

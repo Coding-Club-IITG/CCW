@@ -1,14 +1,13 @@
 import { createHash } from "crypto";
 
-import { parseDateTimeInput } from "@/lib/shared/dates";
-
-import type {
-  CalendarScope,
-  EventRecurrenceType,
-  ModuleName,
+import { recurrenceStarts } from "@/lib/calendar/recurrence";
+import {
+  IST_OFFSET_MS,
+  type CalendarScope,
+  type EventRecurrenceType,
+  type ModuleName,
 } from "@/lib/constants";
 
-const IST_OFFSET_MINUTES = 330;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface CalendarSchedule {
@@ -28,49 +27,48 @@ export interface CalendarOccurrence {
   endAt?: Date;
 }
 
-export function parseCalendarDateTime(
-  date: string,
-  time: string,
+/** All-day end dates are inclusive. A timed event without a duration is a single instant. */
+export function occurrenceEndExclusive(
+  startAt: Date | string,
+  endAt: Date | string | undefined,
   allDay: boolean,
-): Date | null {
-  return parseDateTimeInput(`${date}T${allDay ? "00:00" : time}`);
-}
-
-function addRecurrence(date: Date, type: EventRecurrenceType, index: number) {
-  const result = new Date(date);
-  if (type === "daily") result.setUTCDate(result.getUTCDate() + index);
-  if (type === "weekly") result.setUTCDate(result.getUTCDate() + index * 7);
-  if (type === "biweekly") result.setUTCDate(result.getUTCDate() + index * 14);
-  if (type === "monthly") result.setUTCMonth(result.getUTCMonth() + index);
-  return result;
+): number {
+  const start = new Date(startAt).getTime();
+  const end = endAt ? new Date(endAt).getTime() : start;
+  if (allDay)
+    return (
+      (Math.floor((end + IST_OFFSET_MS) / DAY_MS) + 1) * DAY_MS - IST_OFFSET_MS
+    );
+  return Math.max(start + 1, end);
 }
 
 export function expandCalendarOccurrences(
   schedule: Pick<
     CalendarSchedule,
-    "startAt" | "endAt" | "recurrenceType" | "recurrenceCount"
+    "startAt" | "endAt" | "recurrenceType" | "recurrenceCount" | "allDay"
   >,
   rangeStart: Date,
   rangeEnd: Date,
 ): CalendarOccurrence[] {
-  const count =
-    schedule.recurrenceType === "none" ? 1 : schedule.recurrenceCount;
   const duration = schedule.endAt
     ? schedule.endAt.getTime() - schedule.startAt.getTime()
     : 0;
   const occurrences: CalendarOccurrence[] = [];
 
-  for (let index = 0; index < count; index += 1) {
-    const startAt = addRecurrence(
-      schedule.startAt,
-      schedule.recurrenceType,
-      index,
-    );
+  const starts = recurrenceStarts(
+    schedule.startAt,
+    schedule.recurrenceType,
+    schedule.recurrenceCount,
+  );
+  for (const [index, startAt] of starts.entries()) {
     const endAt = schedule.endAt
       ? new Date(startAt.getTime() + duration)
       : undefined;
-    const effectiveEnd = endAt ?? startAt;
-    if (effectiveEnd >= rangeStart && startAt < rangeEnd) {
+    if (
+      occurrenceEndExclusive(startAt, endAt, schedule.allDay) >
+        rangeStart.getTime() &&
+      startAt < rangeEnd
+    ) {
       occurrences.push({ index, startAt, endAt });
     }
   }
@@ -82,10 +80,10 @@ export function getReminderAt(occurrenceStart: Date, allDay: boolean): Date {
   if (!allDay) return new Date(occurrenceStart.getTime() - DAY_MS);
 
   const precedingDayInIST = new Date(
-    occurrenceStart.getTime() + IST_OFFSET_MINUTES * 60 * 1000 - DAY_MS,
+    occurrenceStart.getTime() + IST_OFFSET_MS - DAY_MS,
   );
   precedingDayInIST.setUTCHours(9, 0, 0, 0);
-  return new Date(precedingDayInIST.getTime() - IST_OFFSET_MINUTES * 60 * 1000);
+  return new Date(precedingDayInIST.getTime() - IST_OFFSET_MS);
 }
 
 export function buildScheduleFingerprint(schedule: CalendarSchedule): string {

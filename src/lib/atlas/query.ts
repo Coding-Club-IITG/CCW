@@ -2,6 +2,8 @@ import { MODULES, ROLE_MODULES } from "@/lib/constants";
 import { ATLAS_RESULT_KINDS, type AtlasResultKind } from "@/lib/constants";
 import type { AtlasResult, ParsedAtlasQuery } from "@/lib/atlas/types";
 
+import { parseDateTimeInput } from "@/lib/shared/dates";
+
 const FILTERS = new Set([
   "type",
   "module",
@@ -35,12 +37,6 @@ function unquote(value: string): string {
   return value.replace(/^(["'])(.*)\1$/, "$2");
 }
 
-function validDate(value: string): Date | undefined {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isNaN(date.getTime()) ? undefined : date;
-}
-
 export function parseAtlasQuery(value: string): ParsedAtlasQuery {
   const filters: ParsedAtlasQuery["filters"] = { kinds: [] };
   const phrases: string[] = [];
@@ -71,8 +67,10 @@ export function parseAtlasQuery(value: string): ParsedAtlasQuery {
       else if (key === "author") filters.author = raw;
       else if (key === "year" && /^\d{4}$/.test(raw))
         filters.year = Number(raw);
-      else if (key === "before") filters.before = validDate(raw);
-      else if (key === "after") filters.after = validDate(raw);
+      else if (key === "before" || key === "after") {
+        const date = parseDateTimeInput(`${raw}T00:00`);
+        if (date) filters[key] = date;
+      }
       continue;
     }
     const clean = unquote(token).trim();
@@ -89,16 +87,20 @@ export function atlasDateRange(query: ParsedAtlasQuery):
   | {
       $gte?: Date;
       $lt?: Date;
-      $lte?: Date;
     }
   | undefined {
-  const range: { $gte?: Date; $lt?: Date; $lte?: Date } = {};
-  if (query.filters.year) {
-    range.$gte = new Date(`${query.filters.year}-01-01T00:00:00.000Z`);
-    range.$lt = new Date(`${query.filters.year + 1}-01-01T00:00:00.000Z`);
+  const range: { $gte?: Date; $lt?: Date } = {};
+  if (query.filters.year !== undefined) {
+    range.$gte = new Date(
+      `${String(query.filters.year).padStart(4, "0")}-01-01T00:00:00+05:30`,
+    );
+    range.$lt = new Date(range.$gte);
+    range.$lt.setUTCFullYear(range.$lt.getUTCFullYear() + 1);
   }
-  if (query.filters.after) range.$gte = query.filters.after;
-  if (query.filters.before) range.$lte = query.filters.before;
+  if (query.filters.after && (!range.$gte || query.filters.after > range.$gte))
+    range.$gte = query.filters.after;
+  if (query.filters.before && (!range.$lt || query.filters.before < range.$lt))
+    range.$lt = query.filters.before;
   return Object.keys(range).length ? range : undefined;
 }
 

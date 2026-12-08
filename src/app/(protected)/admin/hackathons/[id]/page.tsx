@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { expectAppData } from "@/lib/api/result";
-import { formatDate } from "@/lib/shared/dates";
+import { formatDateTime } from "@/lib/shared/dates";
 import { getDisplayName } from "@/lib/users/identity";
 
 import BackLink from "@/components/shared/BackLink";
@@ -80,7 +80,7 @@ export default function AdminHackathonMonitorPage({
           {hackathon.minMembers === hackathon.maxMembers
             ? hackathon.maxMembers
             : `${hackathon.minMembers}-${hackathon.maxMembers}`}{" "}
-          • Deadline: {formatDate(hackathon.deadline)}
+          • Deadline: {formatDateTime(hackathon.deadline)} IST
         </p>
       </header>
 

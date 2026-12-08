@@ -8,6 +8,8 @@ import { appErrorMessage, expectAppData } from "@/lib/api/result";
 import type { RecruitmentSeason } from "@/lib/constants";
 import type { RecruitmentDto } from "@/lib/recruitment/public";
 
+import { formatDateInput } from "@/lib/shared/dates";
+
 import EmptyState from "@/components/shared/EmptyState";
 import InlineNotice from "@/components/shared/InlineNotice";
 
@@ -20,7 +22,9 @@ export default function RecruitmentList({
   editions: RecruitmentDto[];
 }) {
   const router = useRouter();
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(() =>
+    Number(formatDateInput(new Date()).slice(0, 4)),
+  );
   const [season, setSeason] = useState<RecruitmentSeason>("Winter");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

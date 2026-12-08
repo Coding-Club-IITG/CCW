@@ -3,6 +3,7 @@ import { z } from "zod";
 import { problemAllocationError } from "@/lib/contests/problemAllocation";
 
 import { minimumBracketEntrants } from "@/lib/contests/bracketTopology";
+import { scheduleTimestampSchema } from "@/lib/api/schemas/boundary";
 import { objectIdStringSchema } from "@/lib/api/schemas/contestRoute";
 
 export const contestModeSchema = z.enum(["blitz", "arena"]);
@@ -18,13 +19,6 @@ export const contestProblemSelectionModeSchema = z.enum([
   "bulk",
   "fine-tuned",
 ]);
-
-const dateStringSchema = z
-  .string()
-  .refine(
-    (value) => Number.isFinite(new Date(value).getTime()),
-    "Must be a valid date",
-  );
 
 export const contestRegisteredUserSchema = z.object({
   id: objectIdStringSchema,
@@ -53,9 +47,9 @@ const contestCreationFields = {
   teamSize: z.union([z.literal(1), z.literal(3)]),
   maxParticipants: z.number().int().min(2),
   entrantCapacity: z.number().int().min(2).max(256).optional(),
-  startTime: dateStringSchema,
+  startTime: scheduleTimestampSchema,
   registrationType: contestRegistrationTypeSchema,
-  registrationStartTime: dateStringSchema.optional(),
+  registrationStartTime: scheduleTimestampSchema.optional(),
   problemSelectionMode: contestProblemSelectionModeSchema.default("bulk"),
   bulkPlatform: z.string().trim().min(1).max(50).default("codeforces"),
   bulkRatingMin: z.number().int().min(0).max(5000).optional(),
@@ -126,7 +120,7 @@ export const contestCreationPayloadSchema = z
 export const contestCreationDraftSchema = z
   .object({
     ...contestCreationFields,
-    startTime: z.union([dateStringSchema, z.literal("")]),
+    startTime: z.union([scheduleTimestampSchema, z.literal("")]),
   })
   .partial();
 

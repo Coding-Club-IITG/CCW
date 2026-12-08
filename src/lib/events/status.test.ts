@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { computeEffectiveEndDate, getEventStatus } from "./status";
+import { recurrenceStarts } from "@/lib/calendar/recurrence";
+import { getEventStatus } from "./status";
 
 const originalTimezone = process.env.TZ;
 afterEach(() => {
@@ -39,33 +40,47 @@ describe.each(["UTC", "Asia/Kolkata", "America/New_York"])(
     it("does not change recurrence times across a host daylight-saving transition", () => {
       process.env.TZ = timezone;
       expect(
-        computeEffectiveEndDate(
-          "2026-03-07T14:00:00Z",
-          "daily",
-          3,
-        ).toISOString(),
+        recurrenceStarts(new Date("2026-03-07T14:00:00Z"), "daily", 3)
+          .at(-1)
+          ?.toISOString(),
       ).toBe("2026-03-09T14:00:00.000Z");
       expect(
-        computeEffectiveEndDate(
-          "2026-03-07T14:00:00Z",
-          "weekly",
-          2,
-        ).toISOString(),
+        recurrenceStarts(new Date("2026-03-07T14:00:00Z"), "weekly", 2)
+          .at(-1)
+          ?.toISOString(),
       ).toBe("2026-03-14T14:00:00.000Z");
       expect(
-        computeEffectiveEndDate(
-          "2026-03-07T14:00:00Z",
-          "biweekly",
-          2,
-        ).toISOString(),
+        recurrenceStarts(new Date("2026-03-07T14:00:00Z"), "biweekly", 2)
+          .at(-1)
+          ?.toISOString(),
       ).toBe("2026-03-21T14:00:00.000Z");
       expect(
-        computeEffectiveEndDate(
-          "2026-03-07T14:00:00Z",
+        recurrenceStarts(new Date("2026-03-07T14:00:00Z"), "monthly", 2)
+          .at(-1)
+          ?.toISOString(),
+      ).toBe("2026-04-07T14:00:00.000Z");
+    });
+
+    it("keeps a multi-day series active through its last occurrence", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-09-02T12:00:00Z"));
+      expect(
+        getEventStatus(
+          "2026-07-31T19:00:00Z",
+          "2026-08-01T19:00:00Z",
           "monthly",
           2,
-        ).toISOString(),
-      ).toBe("2026-04-07T14:00:00.000Z");
+        ),
+      ).toBe("Ongoing");
+      vi.setSystemTime(new Date("2026-09-02T18:30:00Z"));
+      expect(
+        getEventStatus(
+          "2026-07-31T19:00:00Z",
+          "2026-08-01T19:00:00Z",
+          "monthly",
+          2,
+        ),
+      ).toBe("Completed");
     });
 
     it("uses the recurrence end day when no explicit end is set", () => {
@@ -76,7 +91,9 @@ describe.each(["UTC", "Asia/Kolkata", "America/New_York"])(
         getEventStatus("2026-07-31T19:00:00Z", undefined, "daily", 2),
       ).toBe("Ongoing");
       expect(
-        computeEffectiveEndDate("2026-07-31T19:00:00Z").toISOString(),
+        recurrenceStarts(new Date("2026-07-31T19:00:00Z"))
+          .at(-1)
+          ?.toISOString(),
       ).toBe("2026-07-31T19:00:00.000Z");
     });
   },

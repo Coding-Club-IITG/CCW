@@ -15,6 +15,8 @@ import { ATLAS_RESULT_KINDS } from "@/lib/constants";
 import type { AtlasRelation } from "@/lib/atlas/types";
 import { connectMongoDB } from "@/lib/db/mongodb";
 
+import { formatDateInput } from "@/lib/shared/dates";
+
 import CalendarEvent from "@/models/CalendarEvent";
 import Event from "@/models/Event";
 
@@ -60,12 +62,12 @@ export async function GET(request: NextRequest) {
       });
     if (parsed.data.date) {
       const selected = new Date(parsed.data.date);
-      const before = new Date(selected.getTime() + 45 * 86_400_000)
-        .toISOString()
-        .slice(0, 10);
-      const after = new Date(selected.getTime() - 45 * 86_400_000)
-        .toISOString()
-        .slice(0, 10);
+      const before = formatDateInput(
+        new Date(selected.getTime() + 46 * 86_400_000),
+      );
+      const after = formatDateInput(
+        new Date(selected.getTime() - 45 * 86_400_000),
+      );
       relationQueries.push({
         query: `after:${after} before:${before}`,
         basis: "Activity within 45 days",

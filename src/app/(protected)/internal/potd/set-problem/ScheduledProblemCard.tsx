@@ -1,7 +1,7 @@
 import { Trash2 as IconTrash } from "lucide-react";
 
 import { PLATFORM_DISPLAY_NAMES, PLATFORM_PROBLEM_URLS } from "@/lib/constants";
-import { formatDate } from "@/lib/potd/schedule";
+import { formatDayMonth } from "@/lib/shared/dates";
 import type { ScheduledChallenge } from "@/lib/actions/admin/potd";
 
 import { DifficultyBadge } from "@/components/shared/DifficultyBadge";
@@ -28,7 +28,7 @@ export function ScheduledProblemCard({
       <div className={styles.cardHeader}>
         <div className={styles.cardHeaderLeft}>
           <span className={styles.dateLabel}>
-            {isToday ? "Today" : formatDate(prob.dateStr, "long")}
+            {isToday ? "Today" : formatDayMonth(prob.dateStr, "long")}
           </span>
           {isToday && <span className={styles.liveBadge}>Live</span>}
           <DifficultyBadge difficulty={prob.difficulty} />

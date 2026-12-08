@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { buildCacheKey, cachedFetch, CACHE_TTLS } from "@/lib/cache/redis";
 import { MODULE_ACCENTS, PROJECT_MODULES } from "@/lib/constants";
 import type { ProjectModuleName } from "@/lib/constants";
+import { formatDateInput, formatTime } from "@/lib/shared/dates";
 import { formatEventDate } from "@/lib/events/date";
 import { getEventStatus } from "@/lib/events/status";
 import {
@@ -13,8 +14,6 @@ import {
   eventsHref,
   eventView,
   groupByMonth,
-  istDay,
-  istTime,
   recurrenceLabel,
   type EventQuery,
 } from "@/lib/events/listing";
@@ -215,10 +214,10 @@ export default async function EventsPage({ searchParams }: Props) {
 
                     <span className={styles.timelineWhen}>
                       <span className={styles.timelineDay}>
-                        {istDay(event.startDate)}
+                        {Number(formatDateInput(event.startDate).slice(-2))}
                       </span>
                       <span className={styles.timelineTime}>
-                        {istTime(event.startDate, event.allDay)}
+                        {event.allDay ? "All day" : formatTime(event.startDate)}
                       </span>
                     </span>
 

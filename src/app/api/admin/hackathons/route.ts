@@ -14,6 +14,7 @@ import { parseJson, parseSearchParams } from "@/lib/api/result";
 import { jsonError, jsonOk, jsonResult } from "@/lib/api/result.server";
 import {
   jsonObjectSchema,
+  scheduleTimestampSchema,
   paginationQueryFields,
 } from "@/lib/api/schemas/boundary";
 import {
@@ -155,8 +156,8 @@ export async function POST(request: NextRequest) {
       return jsonError("VALIDATION_ERROR", "Website URL is required.");
     }
 
-    const deadlineDate = new Date(deadline);
-    if (isNaN(deadlineDate.getTime())) {
+    const parsedDeadline = scheduleTimestampSchema.safeParse(deadline);
+    if (!parsedDeadline.success) {
       return jsonError("VALIDATION_ERROR", "Invalid deadline date.");
     }
 
@@ -196,7 +197,7 @@ export async function POST(request: NextRequest) {
                 skills: validSkills,
                 websiteUrl: websiteUrl || "",
                 ogImage,
-                deadline: deadlineDate,
+                deadline: new Date(parsedDeadline.data),
                 description:
                   typeof description === "string" ? description.trim() : "",
                 status: "active",

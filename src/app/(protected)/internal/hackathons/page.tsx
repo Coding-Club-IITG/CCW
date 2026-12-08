@@ -9,7 +9,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 
 import { expectAppData } from "@/lib/api/result";
-import { formatDate } from "@/lib/shared/dates";
+import { formatDateTime } from "@/lib/shared/dates";
 
 import CompatibleImage from "@/components/shared/CompatibleImage";
 import SearchInput from "@/components/shared/SearchInput";
@@ -116,7 +116,7 @@ export default function HackathonsPage() {
                 </span>
                 <span className={styles.metaItem}>
                   <IconCalendar width={14} height={14} />
-                  {formatDate(h.deadline)}
+                  {formatDateTime(h.deadline)} IST
                 </span>
               </div>
               {h.skills.length > 0 && (

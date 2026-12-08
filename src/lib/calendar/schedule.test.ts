@@ -4,25 +4,13 @@ import {
   buildScheduleFingerprint,
   expandCalendarOccurrences,
   getReminderAt,
-  parseCalendarDateTime,
 } from "@/lib/calendar/schedule";
 
 describe("calendar domain utilities", () => {
-  it("stores a timed IST input as UTC", () => {
-    expect(parseCalendarDateTime("2026-08-10", "14:30", false)).toEqual(
-      new Date("2026-08-10T09:00:00.000Z"),
-    );
-  });
-
-  it("stores an all-day IST date at the corresponding UTC boundary", () => {
-    expect(parseCalendarDateTime("2026-08-10", "", true)).toEqual(
-      new Date("2026-08-09T18:30:00.000Z"),
-    );
-  });
-
   it("expands only recurring occurrences that overlap the requested range", () => {
     const occurrences = expandCalendarOccurrences(
       {
+        allDay: false,
         startAt: new Date("2026-08-03T04:30:00.000Z"),
         endAt: new Date("2026-08-03T05:30:00.000Z"),
         recurrenceType: "weekly",
@@ -49,6 +37,31 @@ describe("calendar domain utilities", () => {
         endAt: new Date("2026-08-24T05:30:00.000Z"),
       },
     ]);
+  });
+
+  it("distinguishes an inclusive all-day end date from a timed end at midnight", () => {
+    const midnight = new Date("2026-08-31T18:30:00Z");
+    const schedule = {
+      startAt: new Date("2026-08-30T18:30:00Z"),
+      endAt: midnight,
+      recurrenceType: "none" as const,
+      recurrenceCount: 1,
+    };
+    const rangeEnd = new Date("2026-09-01T18:30:00Z");
+    expect(
+      expandCalendarOccurrences(
+        { ...schedule, allDay: false },
+        midnight,
+        rangeEnd,
+      ),
+    ).toHaveLength(0);
+    expect(
+      expandCalendarOccurrences(
+        { ...schedule, allDay: true },
+        midnight,
+        rangeEnd,
+      ),
+    ).toHaveLength(1);
   });
 
   it("notifies timed events exactly 24 hours before", () => {

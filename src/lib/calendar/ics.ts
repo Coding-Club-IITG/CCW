@@ -2,7 +2,10 @@
  * Minimal iCalendar serializer for published events
  */
 
-import { APP_TIME_ZONE, type EventRecurrenceType } from "@/lib/constants";
+import { recurrenceStarts } from "@/lib/calendar/recurrence";
+import type { EventRecurrenceType } from "@/lib/constants";
+
+import { formatDateInput } from "@/lib/shared/dates";
 
 export interface IcsEventInput {
   uid: string;
@@ -55,15 +58,7 @@ export function toIcsUtc(date: Date): string {
 }
 
 export function toIcsDate(date: Date): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: APP_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const value = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return `${value("year")}${value("month")}${value("day")}`;
+  return formatDateInput(date).replaceAll("-", "");
 }
 
 const FREQUENCIES: Record<
@@ -132,7 +127,21 @@ export function buildEventIcs(input: IcsEventInput): string {
   }
 
   const rule = buildRecurrenceRule(recurrenceType, recurrenceCount);
-  if (rule) lines.push(`RRULE:${rule}`);
+  // A UTC monthly rule can repeat on a different day from the IST schedule
+  if (
+    rule &&
+    recurrenceType === "monthly" &&
+    !allDay &&
+    formatDateInput(startAt) !== startAt.toISOString().slice(0, 10)
+  ) {
+    for (const occurrence of recurrenceStarts(
+      startAt,
+      recurrenceType,
+      recurrenceCount,
+    ).slice(1)) {
+      lines.push(`RDATE:${toIcsUtc(occurrence)}`);
+    }
+  } else if (rule) lines.push(`RRULE:${rule}`);
 
   lines.push(`SUMMARY:${escapeIcsText(title)}`);
   if (description) lines.push(`DESCRIPTION:${escapeIcsText(description)}`);

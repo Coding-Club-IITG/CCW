@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { appErrorMessage, expectAppData } from "@/lib/api/result";
 import { useSession } from "@/lib/auth/client";
-import { formatDate } from "@/lib/shared/dates";
+import { formatDateTime } from "@/lib/shared/dates";
 import { getDisplayName } from "@/lib/users/identity";
 
 import BackLink from "@/components/shared/BackLink";
@@ -401,7 +401,7 @@ export default function HackathonDetailPage({
           </span>
           <span className={styles.metaItem}>
             <IconCalendar width={14} height={14} />
-            Deadline: {formatDate(hackathon.deadline)}
+            Deadline: {formatDateTime(hackathon.deadline)} IST
           </span>
           {hackathon.websiteUrl && (
             <a

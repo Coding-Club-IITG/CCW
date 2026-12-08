@@ -160,7 +160,12 @@ async function posts(
     ],
   };
   const range = atlasDateRange(query);
-  if (range) filter.publishedAt = range;
+  if (range) {
+    filter.$or = [
+      { publishedAt: range },
+      { publishedAt: null, updatedAt: range },
+    ];
+  }
   const postTags = [query.filters.module, query.filters.tag].filter(
     (value): value is string => Boolean(value),
   );
@@ -488,7 +493,9 @@ async function hackathons(query: ParsedAtlasQuery): Promise<AtlasResult[]> {
 }
 
 async function potd(query: ParsedAtlasQuery): Promise<AtlasResult[]> {
+  const range = atlasDateRange(query);
   const filter = {
+    ...(range ? { updatedAt: range } : {}),
     ...regexFilter(query, [
       "name",
       "tags",
@@ -566,7 +573,8 @@ export async function searchAtlas(
     providers.push(["event", () => events(query)]);
   if (includeKind(query, "project"))
     providers.push(["project", () => projects(query)]);
-  if (includeKind(query, "team")) providers.push(["team", () => team(query)]);
+  if (includeKind(query, "team") && !atlasDateRange(query))
+    providers.push(["team", () => team(query)]);
   if (user) {
     if (includeKind(query, "calendar"))
       providers.push(["calendar", () => calendars(query)]);

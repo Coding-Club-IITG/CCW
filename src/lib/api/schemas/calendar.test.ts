@@ -32,6 +32,19 @@ describe("calendar input validation", () => {
     expect(result.data.endAt).toEqual(new Date("2026-08-10T10:00:00.000Z"));
   });
 
+  it("stores all-day dates at IST midnight", () => {
+    const result = parseCalendarEventInput(
+      validInput({ allDay: true, startTime: "", endTime: "" }),
+    );
+    expect(result).toMatchObject({
+      success: true,
+      data: {
+        startAt: new Date("2026-08-09T18:30:00Z"),
+        endAt: new Date("2026-08-09T18:30:00Z"),
+      },
+    });
+  });
+
   it("requires a module for module-scoped events", () => {
     expect(parseCalendarEventInput(validInput({ module: "" }))).toEqual({
       success: false,

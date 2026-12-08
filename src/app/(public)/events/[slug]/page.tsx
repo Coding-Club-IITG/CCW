@@ -9,11 +9,10 @@ import {
   type EventRecurrenceType,
 } from "@/lib/constants";
 import type { ProjectModuleName } from "@/lib/constants";
-import {
-  istEventWhen,
-  istLongDate,
-  recurrenceLabel,
-} from "@/lib/events/listing";
+import { recurrenceLabel } from "@/lib/events/listing";
+import { recurrenceStarts } from "@/lib/calendar/recurrence";
+import { formatDate, formatDateInput, formatTime } from "@/lib/shared/dates";
+import { formatEventDate } from "@/lib/events/date";
 import { getEventStatus } from "@/lib/events/status";
 import { connectMongoDB } from "@/lib/db/mongodb";
 import { logger } from "@/lib/telemetry/logger";
@@ -92,33 +91,14 @@ export default async function EventDetailPage({ params }: Props) {
     recurrenceType,
     recurrenceCount,
   );
-  function getOccurrenceDates(): Date[] {
-    if (!recurrenceType || recurrenceType === "none") return [];
-    const count = recurrenceCount || 1;
-    const dates: Date[] = [];
-    const start = new Date(event!.startDate);
-    for (let i = 0; i < count; i++) {
-      const d = new Date(start);
-      switch (recurrenceType) {
-        case "daily":
-          d.setDate(d.getDate() + i);
-          break;
-        case "weekly":
-          d.setDate(d.getDate() + i * 7);
-          break;
-        case "biweekly":
-          d.setDate(d.getDate() + i * 14);
-          break;
-        case "monthly":
-          d.setMonth(d.getMonth() + i);
-          break;
-      }
-      dates.push(d);
-    }
-    return dates;
-  }
-
-  const occurrences = getOccurrenceDates();
+  const occurrences =
+    recurrenceType && recurrenceType !== "none"
+      ? recurrenceStarts(
+          new Date(event.startDate),
+          recurrenceType,
+          recurrenceCount,
+        )
+      : [];
   const location = event.calendarEventId?.location?.trim();
   const eventUrl = `${SITE_URL}/events/${event.slug}`;
   const eventJsonLd = location
@@ -132,8 +112,16 @@ export default async function EventDetailPage({ params }: Props) {
         ),
         url: eventUrl,
         image: [ogImage(event.title, { media: event.poster })],
-        startDate: event.startDate.toISOString(),
-        ...(event.endDate ? { endDate: event.endDate.toISOString() } : {}),
+        startDate: event.allDay
+          ? formatDateInput(event.startDate)
+          : event.startDate.toISOString(),
+        ...(event.endDate
+          ? {
+              endDate: event.allDay
+                ? formatDateInput(event.endDate)
+                : event.endDate.toISOString(),
+            }
+          : {}),
         eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
         eventStatus: "https://schema.org/EventScheduled",
         location: { "@type": "Place", name: location, address: location },
@@ -141,7 +129,8 @@ export default async function EventDetailPage({ params }: Props) {
           ? {
               eventSchedule: {
                 "@type": "Schedule",
-                startDate: event.startDate.toISOString().slice(0, 10),
+                startDate: formatDateInput(event.startDate),
+                scheduleTimezone: APP_TIME_ZONE,
                 repeatCount: recurrenceCount || 1,
                 repeatFrequency:
                   recurrenceType === "daily"
@@ -188,7 +177,7 @@ export default async function EventDetailPage({ params }: Props) {
     slug: item.slug,
     title: item.title,
     module: item.module as ProjectModuleName | undefined,
-    when: istEventWhen(item.startDate, Boolean(item.allDay)),
+    when: formatEventDate(item.startDate, undefined, Boolean(item.allDay)),
   }));
 
   const accent = event.module
@@ -198,15 +187,10 @@ export default async function EventDetailPage({ params }: Props) {
   const recurrence = recurrenceLabel(recurrenceType, recurrenceCount);
 
   const facts = [
-    { label: "date", value: istLongDate(event.startDate) },
+    { label: "date", value: formatDate(event.startDate) },
     {
       label: "time",
-      value: event.allDay
-        ? "All day"
-        : new Intl.DateTimeFormat("en-IN", {
-            timeZone: APP_TIME_ZONE,
-            timeStyle: "short",
-          }).format(new Date(event.startDate)),
+      value: event.allDay ? "All day" : formatTime(event.startDate),
     },
     { label: "venue", value: location || "To be announced" },
     ...(event.publicAudience
@@ -256,7 +240,7 @@ export default async function EventDetailPage({ params }: Props) {
                   <ul className={styles.occurrenceList}>
                     {occurrences.map((date) => (
                       <li key={date.toISOString()}>
-                        {istEventWhen(date, event.allDay)}
+                        {formatEventDate(date, undefined, event.allDay)}
                       </li>
                     ))}
                   </ul>

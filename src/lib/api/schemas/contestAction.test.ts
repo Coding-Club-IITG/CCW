@@ -39,6 +39,24 @@ describe("contest creation payload", () => {
     ).toBe(true);
   });
 
+  it("normalizes IST form values and explicit offsets to the same UTC instant", () => {
+    for (const startTime of [
+      "2026-08-25T00:05",
+      "2026-08-25T00:05:00+05:30",
+      "2026-08-24T18:35:00Z",
+    ]) {
+      expect(
+        contestCreationPayloadSchema.parse(validPayload({ startTime }))
+          .startTime,
+      ).toBe("2026-08-24T18:35:00.000Z");
+    }
+    expect(
+      contestCreationPayloadSchema.safeParse(
+        validPayload({ startTime: "2026-02-30T12:00" }),
+      ),
+    ).toMatchObject({ success: false });
+  });
+
   it("applies wire defaults and strips unknown fields", () => {
     const result = contestCreationPayloadSchema.parse(
       validPayload({ internalFlag: true }),

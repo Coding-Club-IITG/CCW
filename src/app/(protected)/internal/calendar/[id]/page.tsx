@@ -6,7 +6,7 @@ import {
   canManageCalendarEvent,
   canPublishCalendarEvent,
 } from "@/lib/access/calendar";
-import { APP_TIME_ZONE } from "@/lib/constants";
+import { formatEventDate } from "@/lib/events/date";
 import { connectMongoDB } from "@/lib/db/mongodb";
 import { parseManagedModules } from "@/lib/users/roles";
 
@@ -18,16 +18,6 @@ import MarkdownRenderer from "@/components/blog/MarkdownRenderer";
 import CalendarEventActions from "@/components/calendar/CalendarEventActions";
 
 import styles from "../Calendar.module.scss";
-
-const DATE_TIME = new Intl.DateTimeFormat("en-IN", {
-  timeZone: APP_TIME_ZONE,
-  dateStyle: "long",
-  timeStyle: "short",
-});
-const DATE = new Intl.DateTimeFormat("en-IN", {
-  timeZone: APP_TIME_ZONE,
-  dateStyle: "long",
-});
 
 export default async function CalendarEventPage({
   params,
@@ -60,7 +50,6 @@ export default async function CalendarEventPage({
           status: string;
         })
       : null;
-  const format = event.allDay ? DATE : DATE_TIME;
   return (
     <div>
       <BackLink href="/internal/calendar" label="Back to Calendar" />
@@ -70,8 +59,7 @@ export default async function CalendarEventPage({
           <div className={styles.meta}>
             <span>{event.module ?? "General"}</span>
             <span>
-              {format.format(event.startAt)}
-              {event.endAt ? ` - ${format.format(event.endAt)}` : ""}
+              {formatEventDate(event.startAt, event.endAt, event.allDay)}
             </span>
             {event.recurrenceType !== "none" && (
               <span>

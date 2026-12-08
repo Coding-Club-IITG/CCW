@@ -21,7 +21,7 @@ export async function sendHackathonDeadlineReminders() {
   // Find hackathons with deadline between 2 days and 2 days + 1 hour from now
   const hackathons = await Hackathon.find({
     status: "active",
-    deadline: { $gte: twoDaysFromNow, $lte: twoDaysPlus1h },
+    deadline: { $gte: twoDaysFromNow, $lt: twoDaysPlus1h },
   }).lean();
 
   if (hackathons.length === 0) return;

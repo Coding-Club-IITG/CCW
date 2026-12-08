@@ -32,7 +32,7 @@ import {
 import { readAppResult } from "@/lib/api/result";
 import { isElevated, isHead } from "@/lib/access/roles";
 import { atlasCatalog, type AtlasCatalogItem } from "@/lib/atlas/catalog";
-import { parseAtlasQuery } from "@/lib/atlas/query";
+import { atlasDateRange, parseAtlasQuery } from "@/lib/atlas/query";
 import { type AtlasResultKind } from "@/lib/constants";
 import type {
   AtlasPreviewResponse,
@@ -43,7 +43,7 @@ import type {
 import { useSession } from "@/lib/auth/client";
 import { useThemeStore } from "@/lib/stores/theme";
 import { useViewModeStore } from "@/lib/stores/viewMode";
-import { formatShortDate } from "@/lib/shared/dates";
+import { formatShortDate, formatDateInput } from "@/lib/shared/dates";
 
 import { useScrollLock } from "@/components/shared/useScrollLock";
 import { useEscapeLayer } from "@/components/shared/overlayStack";
@@ -240,6 +240,7 @@ export function CommandConsoleProvider({ children }: { children: ReactNode }) {
     [query],
   );
   const catalogResults = useMemo(() => {
+    if (atlasDateRange(parsed)) return [];
     const needle = parsed.text.toLowerCase();
     const mode = query.startsWith(">")
       ? "command"
@@ -569,13 +570,11 @@ export function CommandConsoleProvider({ children }: { children: ReactNode }) {
                     {parsed.filters.before && (
                       <span>
                         before:
-                        {parsed.filters.before.toISOString().slice(0, 10)}
+                        {formatDateInput(parsed.filters.before)}
                       </span>
                     )}
                     {parsed.filters.after && (
-                      <span>
-                        after:{parsed.filters.after.toISOString().slice(0, 10)}
-                      </span>
+                      <span>after:{formatDateInput(parsed.filters.after)}</span>
                     )}
                   </div>
                 ) : null}

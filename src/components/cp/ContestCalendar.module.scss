@@ -79,6 +79,9 @@
 }
 
 .timeAxisHeader {
+  @include metadata($text-2xs, var(--muted-light));
+  display: grid;
+  place-items: center;
   height: 3.5rem;
   border-bottom: 1px solid var(--border);
 }

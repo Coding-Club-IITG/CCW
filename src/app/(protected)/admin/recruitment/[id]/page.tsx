@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { objectIdParamsSchema } from "@/lib/api/schemas/boundary";
+import { webEnv } from "@/lib/env/web";
 import { getAdminRecruitment } from "@/lib/recruitment/service.server";
 
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
@@ -24,7 +25,10 @@ export default async function RecruitmentEditPage({
         lead="Add dates and documents whenever they are ready."
       />
       <BackLink href="/admin/recruitment" label="All recruitment editions" />
-      <RecruitmentEditor initialEdition={edition} />
+      <RecruitmentEditor
+        initialEdition={edition}
+        siteOrigin={new URL(webEnv.BASE_URL).origin}
+      />
     </>
   );
 }

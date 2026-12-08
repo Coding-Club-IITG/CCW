@@ -14,7 +14,7 @@ import {
   DIFFICULTIES,
   CF_CONTEST_YEAR_OPTIONS,
 } from "@/lib/constants";
-import { formatDate, getTodayISTDateStr } from "@/lib/potd/schedule";
+import { formatDateInput, formatDayMonth } from "@/lib/shared/dates";
 
 import { DifficultyBadge } from "@/components/shared/DifficultyBadge";
 import Modal from "@/components/shared/Modal";
@@ -40,7 +40,7 @@ export default function AutoProblemModal({
   takenDifficultiesMap,
   onSuccess,
 }: AutoProblemModalProps) {
-  const todayIST = getTodayISTDateStr();
+  const todayIST = formatDateInput(new Date());
 
   // Step 1 or 2
   const [step, setStep] = useState<"config" | "preview">("config");
@@ -375,7 +375,9 @@ export default function AutoProblemModal({
                             onChange={() => handleToggleDate(dateStr)}
                           />
                           <span>
-                            {isToday ? "Today" : formatDate(dateStr, "short")}
+                            {isToday
+                              ? "Today"
+                              : formatDayMonth(dateStr, "short")}
                           </span>
                         </label>
                         {taken.size > 0 && (

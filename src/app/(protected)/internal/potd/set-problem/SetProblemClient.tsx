@@ -15,11 +15,8 @@ import {
   PLATFORM_DISPLAY_NAMES,
 } from "@/lib/constants";
 import type { Platform } from "@/lib/constants";
-import {
-  formatDate,
-  getAvailableDates,
-  getTodayISTDateStr,
-} from "@/lib/potd/schedule";
+import { getAvailableDates } from "@/lib/potd/schedule";
+import { formatDayMonth } from "@/lib/shared/dates";
 
 import EmptyState from "@/components/shared/EmptyState";
 import { CardGridSkeletonContent } from "@/components/shared/skeletons/CardGridSkeleton";
@@ -41,7 +38,7 @@ export default function SetProblemClient() {
   const toast = useToast();
   const { confirm, confirmDialog } = useConfirm();
   const availableDates = getAvailableDates();
-  const todayIST = getTodayISTDateStr();
+  const todayIST = availableDates[0];
 
   const [problems, setProblems] = useState<ScheduledChallenge[]>([]);
   const [loadingInitial, setLoadingInitial] = useState(true);
@@ -282,7 +279,7 @@ export default function SetProblemClient() {
                     const full = taken.size >= 3;
                     return (
                       <option key={d} value={d} disabled={full}>
-                        {d === todayIST ? "Today" : formatDate(d, "short")}{" "}
+                        {d === todayIST ? "Today" : formatDayMonth(d, "short")}{" "}
                         {full
                           ? "(full)"
                           : taken.size > 0

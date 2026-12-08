@@ -6,7 +6,7 @@ import {
   type EventRecurrenceType,
   type ModuleName,
 } from "@/lib/constants";
-import { parseCalendarDateTime } from "@/lib/calendar/schedule";
+import { parseDateTimeInput } from "@/lib/shared/dates";
 
 export interface CalendarEventInput {
   title: string;
@@ -96,10 +96,8 @@ export function parseCalendarEventInput(raw: unknown): ValidationResult {
     }
   }
 
-  const startAt = parseCalendarDateTime(
-    text(input.startDate),
-    text(input.startTime),
-    allDay,
+  const startAt = parseDateTimeInput(
+    `${text(input.startDate)}T${allDay ? "00:00" : text(input.startTime)}`,
   );
   if (!startAt)
     return { success: false, error: "Enter a valid start date and time." };
@@ -107,7 +105,7 @@ export function parseCalendarEventInput(raw: unknown): ValidationResult {
   const endDate = text(input.endDate);
   const endTime = text(input.endTime);
   const parsedEndAt = endDate
-    ? parseCalendarDateTime(endDate, endTime, allDay)
+    ? parseDateTimeInput(`${endDate}T${allDay ? "00:00" : endTime}`)
     : undefined;
   if (endDate && !parsedEndAt) {
     return { success: false, error: "Enter a valid end date and time." };

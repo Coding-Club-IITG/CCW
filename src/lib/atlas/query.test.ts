@@ -35,9 +35,23 @@ describe("Club Atlas queries", () => {
     expect(
       atlasDateRange(parseAtlasQuery("year:2025 after:2025-02-01")),
     ).toEqual({
-      $gte: new Date("2025-02-01T00:00:00.000Z"),
-      $lt: new Date("2026-01-01T00:00:00.000Z"),
+      $gte: new Date("2025-01-31T18:30:00.000Z"),
+      $lt: new Date("2025-12-31T18:30:00.000Z"),
     });
+  });
+
+  it("combines year and day bounds at IST midnight", () => {
+    expect(
+      atlasDateRange(
+        parseAtlasQuery("year:2025 after:2024-12-25 before:2025-03-01"),
+      ),
+    ).toEqual({
+      $gte: new Date("2024-12-31T18:30:00Z"),
+      $lt: new Date("2025-02-28T18:30:00Z"),
+    });
+    expect(
+      atlasDateRange(parseAtlasQuery("before:2025-02-30")),
+    ).toBeUndefined();
   });
 
   it("ranks exact and prefix title matches ahead of metadata matches", () => {

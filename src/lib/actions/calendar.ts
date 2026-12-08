@@ -12,6 +12,7 @@ import { defineAction } from "@/lib/actions/defineAction";
 import { auditActor, auditedTransaction } from "@/lib/audit/index";
 import { summarizeCalendar } from "@/lib/audit/summary";
 import { err as appError, ok, toBsonSafe } from "@/lib/api/result";
+import { scheduleTimestampSchema } from "@/lib/api/schemas/boundary";
 import { parseCalendarEventInput } from "@/lib/api/schemas/calendar";
 import { auth } from "@/lib/auth/server";
 import { invalidateCache } from "@/lib/cache/redis";
@@ -93,11 +94,14 @@ async function listCalendarEventsAction(rangeStart: string, rangeEnd: string) {
     if (!(await currentUser())) {
       return appError("UNAUTHENTICATED", "Unauthorized");
     }
-    const start = new Date(rangeStart);
-    const end = new Date(rangeEnd);
+    const startValue = scheduleTimestampSchema.safeParse(rangeStart);
+    const endValue = scheduleTimestampSchema.safeParse(rangeEnd);
+    if (!startValue.success || !endValue.success) {
+      return appError("VALIDATION_ERROR", "Invalid calendar range.");
+    }
+    const start = new Date(startValue.data);
+    const end = new Date(endValue.data);
     if (
-      Number.isNaN(start.getTime()) ||
-      Number.isNaN(end.getTime()) ||
       end <= start ||
       end.getTime() - start.getTime() > 400 * 24 * 60 * 60 * 1000
     ) {
@@ -113,6 +117,7 @@ async function listCalendarEventsAction(rangeStart: string, rangeEnd: string) {
         ...serialize(event),
         occurrences: expandCalendarOccurrences(
           {
+            allDay: event.allDay,
             startAt: event.startAt,
             endAt: event.endAt,
             recurrenceType: event.recurrenceType,

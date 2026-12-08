@@ -16,10 +16,8 @@ import {
   platformOf,
 } from "@/lib/potd/recompute";
 import { buildTimeline, recomputeUser } from "@/lib/potd/finalize";
-import {
-  computeWindowTimes,
-  windowStartToISTDateStr,
-} from "@/lib/potd/schedule";
+import { computeWindowTimes } from "@/lib/potd/schedule";
+import { formatDateInput } from "@/lib/shared/dates";
 import type { Platform } from "@/lib/constants";
 
 import {
@@ -140,7 +138,7 @@ async function main() {
       challengeId: { $in: dayChallengeIds },
     }).populate("challengeId");
     console.log(
-      `\n${date} (${windowStartToISTDateStr(new Date(fromWindowStart))}) results:`,
+      `\n${date} (${formatDateInput(new Date(fromWindowStart))}) results:`,
     );
     for (const s of daySubs as any[]) {
       const c = s.challengeId as any;

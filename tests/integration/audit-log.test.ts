@@ -88,6 +88,22 @@ describe("administrative audit log", () => {
     expect((await responseError(response)).code).toBe("VALIDATION_ERROR");
   });
 
+  it("compares filter instants across timezone offsets", async () => {
+    const { GET } = await import("@/app/api/admin/audit-log/route");
+    getSession.mockResolvedValue({ user: { id: "head", access: "Head" } });
+    const params = new URLSearchParams({
+      from: "2026-09-02T01:00:00+05:30",
+      to: "2026-09-01T20:00:00Z",
+    });
+    expect(
+      (
+        await GET(
+          new NextRequest(`http://localhost/api/admin/audit-log?${params}`),
+        )
+      ).status,
+    ).toBe(200);
+  });
+
   it("filters and paginates newest first", async () => {
     getSession.mockResolvedValue({ user: { id: "head", access: "Head" } });
     await event(1, "users");

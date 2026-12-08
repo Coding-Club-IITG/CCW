@@ -4,11 +4,9 @@ import { FormEvent, useEffect, useState } from "react";
 
 import type { AuditLogDto, AuditSummaryValue } from "@/lib/audit/types";
 import { expectAppData } from "@/lib/api/result";
-import {
-  APP_TIME_ZONE,
-  AUDIT_ACTIONS,
-  AUDIT_CATEGORIES,
-} from "@/lib/constants";
+import { AUDIT_ACTIONS, AUDIT_CATEGORIES } from "@/lib/constants";
+import { formatDateTime } from "@/lib/shared/dates";
+
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import Pagination from "@/components/shared/Pagination";
 import { ListSkeletonContent } from "@/components/shared/skeletons/ListSkeleton";
@@ -234,12 +232,7 @@ export default function AuditLogPage() {
                     </span>
                   </div>
                   <time dateTime={event.createdAt}>
-                    {new Date(event.createdAt).toLocaleString("en-IN", {
-                      timeZone: APP_TIME_ZONE,
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}{" "}
-                    IST
+                    {formatDateTime(event.createdAt)} IST
                   </time>
                 </div>
                 <p>
