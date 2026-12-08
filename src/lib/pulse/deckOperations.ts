@@ -4,11 +4,14 @@ import { requirePulseHost } from "@/lib/api/pulse";
 import { err, parseJson, validationError, zodIssuesToFields, type AppResult } from "@/lib/api/result";
 import { dbConnect } from "@/lib/mongodb";
 import { isPulseQuizEditable } from "@/lib/pulse/constants";
-import { addSlide, deleteSlide, duplicateSlide } from "@/lib/pulse/deck";
+import { addSlide, deleteSlide, duplicateSlide, reorderSlides } from "@/lib/pulse/deck";
 import {
   hasUnsupportedSlides,
+  pulseDeliverySchema,
   pulseInfoSlideSchema,
   pulseMcqSlideSchema,
+  pulseRegistrationSchema,
+  pulseSettingsSchema,
   pulseSlideSchema,
   readStoredConfig,
   readStoredSlides,
@@ -31,8 +34,19 @@ export const pulseDeckOperationsSchema = z.strictObject({
     z.strictObject({ operation: z.literal("update"), slideId, content: z.unknown() }),
     z.strictObject({ operation: z.literal("delete"), slideId }),
     z.strictObject({ operation: z.literal("duplicate"), slideId }),
-  ])).min(1, "Provide at least one slide operation."),
+    z.strictObject({ operation: z.literal("reorder"), slideId, toIndex: z.number().int().min(0) }),
+    // Replaces whole configuration sections. Each section is checked on its own here;
+    // rules that span sections and slides are checked once the operations are applied.
+    z.strictObject({
+      operation: z.literal("config"),
+      delivery: pulseDeliverySchema.optional(),
+      registration: pulseRegistrationSchema.optional(),
+      settings: pulseSettingsSchema.optional(),
+    }).refine((op) => op.delivery || op.registration || op.settings, "Include the delivery, registration or settings section to change."),
+  ])).min(1, "Provide at least one operation."),
 });
+
+const CONFIG_SECTIONS = ["delivery", "registration", "settings"] as const;
 
 /** Explicit save command, not an autosave API. No write occurs until all operations validate. */
 export async function saveDeckOperations(request: Request, quizId: string): Promise<AppResult<PulseDeckDto>> {
@@ -54,12 +68,32 @@ export async function saveDeckOperations(request: Request, quizId: string): Prom
   if (hasUnsupportedSlides(quiz.slides))
     return err("CONFLICT", "This quiz has slides of a type the editor doesn't support, so it can't be opened here.");
 
-  const config = readStoredConfig(quiz);
+  let config = readStoredConfig(quiz);
   let slides = readStoredSlides(quiz.slides);
-  let settings = config.settings;
   // IDs survive insertions/deletions; array positions do not. Track the last content producer.
   const sources = new Map<string, { index: number; operation: "create" | "update" | "duplicate" }>();
+  // The last operation that replaced each configuration section, for mapping errors back.
+  const configSources = new Map<(typeof CONFIG_SECTIONS)[number], number>();
   for (const [index, operation] of body.data.operations.entries()) {
+    if (operation.operation === "config") {
+      for (const section of CONFIG_SECTIONS) {
+        if (!operation[section]) continue;
+        config = { ...config, [section]: operation[section] };
+        configSources.set(section, index);
+      }
+      continue;
+    }
+    if (operation.operation === "reorder") {
+      const result = reorderSlides(slides, operation.slideId, operation.toIndex);
+      if (!result.ok) {
+        const field = result.error.code === "SLIDE_NOT_FOUND" ? "slideId" : "toIndex";
+        return err(result.error.code === "SLIDE_NOT_FOUND" ? "NOT_FOUND" : "VALIDATION_ERROR", result.error.message, {
+          fields: { [`operations.${index}.${field}`]: [result.error.code === "SLIDE_NOT_FOUND" ? "Reload the deck and choose an existing slide." : result.error.message] },
+        });
+      }
+      slides = result.slides;
+      continue;
+    }
     if (operation.operation === "update") {
       const target = slides.find((slide) => slide.slideId === operation.slideId);
       if (!target) return err("NOT_FOUND", "That slide no longer exists.", { fields: { [`operations.${index}.slideId`]: ["Reload the deck and choose an existing slide."] } });
@@ -96,11 +130,15 @@ export async function saveDeckOperations(request: Request, quizId: string): Prom
       sources.set(result.slide.slideId, { index, operation: "duplicate" });
     }
     if (operation.operation === "delete") {
-      settings = {
-        ...settings,
-        leaderboard: {
-          ...settings.leaderboard,
-          showAfterQuestions: settings.leaderboard.showAfterQuestions.filter((id) => id !== operation.slideId),
+      const { settings } = config;
+      config = {
+        ...config,
+        settings: {
+          ...settings,
+          leaderboard: {
+            ...settings.leaderboard,
+            showAfterQuestions: settings.leaderboard.showAfterQuestions.filter((id) => id !== operation.slideId),
+          },
         },
       };
     }
@@ -115,7 +153,7 @@ export async function saveDeckOperations(request: Request, quizId: string): Prom
       slides,
       delivery: config.delivery,
       registration: config.registration,
-      settings,
+      settings: config.settings,
     }),
   }), quizId);
   if (saved.ok || saved.error.code !== "VALIDATION_ERROR" || !saved.error.fields) return saved;
@@ -125,7 +163,10 @@ export async function saveDeckOperations(request: Request, quizId: string): Prom
     const slide = match ? slides[Number(match[1])] : undefined;
     const source = slide ? sources.get(slide.slideId) : undefined;
     let mapped = path;
-    if (match && source) {
+    const section = CONFIG_SECTIONS.find((name) => path === name || path.startsWith(`${name}.`));
+    const configSource = section ? configSources.get(section) : undefined;
+    if (configSource !== undefined) mapped = `operations.${configSource}.${path}`;
+    else if (match && source) {
       const suffix = source.operation === "duplicate" ? ".slideId"
         : `${source.operation === "create" ? ".slide" : ""}${match[2] ?? ""}`;
       mapped = `operations.${source.index}${suffix}`;

@@ -62,10 +62,20 @@ describe("scoreMcqAnswer", () => {
     expect(scoreMcqAnswer({ mode: "time_based", content: content(), selected: [1], elapsedMs: 10_000, limitMs: 20_000 })).toBe(75);
   });
 
-  it("awards nothing for a wrong answer or a poll in either mode", () => {
+  it("scores a wrong answer, no answer, or a poll as 0 in either mode: no negative marking", () => {
     for (const mode of ["full", "time_based"] as const) {
       expect(scoreMcqAnswer({ mode, content: content(), selected: [0], elapsedMs: 0, limitMs: 20_000 })).toBe(0);
+      expect(scoreMcqAnswer({ mode, content: content(), selected: [], elapsedMs: 0, limitMs: 20_000 })).toBe(0);
       expect(scoreMcqAnswer({ mode, content: content({ poll: true, correctOptions: [] }), selected: [0], elapsedMs: 0, limitMs: 20_000 })).toBe(0);
     }
+    // An incomplete multiple-answer selection is wrong, and still scores 0.
+    expect(scoreMcqAnswer({ mode: "full", content: content({ correctOptions: [0, 1] }), selected: [0] })).toBe(0);
+  });
+
+  it("never returns a negative score", () => {
+    for (const selected of [[], [0], [1], [0, 1]])
+      for (const elapsedMs of [0, 10_000, 99_000])
+        for (const mode of ["full", "time_based"] as const)
+          expect(scoreMcqAnswer({ mode, content: content(), selected, elapsedMs, limitMs: 20_000 })).toBeGreaterThanOrEqual(0);
   });
 });
