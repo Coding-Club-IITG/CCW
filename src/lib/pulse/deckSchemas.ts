@@ -11,6 +11,7 @@ import {
   PULSE_NAVIGATION_MODES,
   PULSE_SCORING_MODES,
   PULSE_SLIDE_TYPES,
+  type PulseQuizStatus,
 } from "@/lib/pulse/constants";
 
 // Pure Zod and constants only: the server and the browser editor share this file.
@@ -48,6 +49,7 @@ export const pulseMcqContentSchema = z.strictObject({
   /** Only meaningful in host-paced mode (checked at deck level). */
   timerSeconds: z.number().int()
     .min(LIMITS.minQuestionSeconds, `Timer must be at least ${LIMITS.minQuestionSeconds} seconds.`)
+    .max(LIMITS.maxQuestionSeconds, `Timer can be at most ${LIMITS.maxQuestionSeconds} seconds.`)
     .nullable().default(null),
 }).superRefine((content, ctx) => {
   const issue = (path: (string | number)[], message: string) =>
@@ -101,7 +103,8 @@ export const pulseRegistrationSchema = z.strictObject({
 export const pulseSettingsSchema = z.strictObject({
   timer: z.strictObject({
     overallEnabled: z.boolean().default(true),
-    overallDurationSeconds: z.number().int().min(1, "Duration must be at least 1 second.").default(3600),
+    overallDurationSeconds: z.number().int().min(1, "Duration must be at least 1 second.")
+      .max(LIMITS.maxOverallSeconds, `Duration can be at most ${LIMITS.maxOverallSeconds} seconds.`).default(3600),
     perQuestionEnabled: z.boolean().default(true),
   }).prefault({}),
   // Quiz-wide scoring mode. `prefault` keeps Phase 2 documents without it readable.
@@ -113,6 +116,8 @@ export const pulseSettingsSchema = z.strictObject({
     showParticipantScore: z.boolean().default(false),
     showAnswerReview: z.boolean().default(false),
   }).prefault({}),
+  // Host-paced: one shuffle for the whole room (everyone, including a shared screen, sees
+  // the same order). Participant-paced: a separate shuffle for each participant.
   randomization: z.strictObject({
     enabled: z.boolean().default(false),
     randomizeQuestions: z.boolean().default(false),
@@ -142,29 +147,68 @@ export function defaultPulseConfig() {
 
 type ConfigIssue = (path: (string | number)[], message: string) => void;
 
-/** Rules that only involve the quiz configuration (shared by deck saves and config copy). */
+/** Rules that only involve the quiz configuration (shared by deck saves, config copy and the model). */
 export function checkConfig(config: { delivery: PulseDelivery; registration: PulseRegistration; settings: PulseSettings }, issue: ConfigIssue) {
   const { delivery, registration, settings } = config;
+  const { timer, scoring, randomization, leaderboard } = settings;
   const hostPaced = delivery.mode === "host-paced";
-  // Host-paced navigation is implicitly sequential.
+
+  /* Delivery: host-paced navigation is implicitly sequential; the controller needs a shared screen. */
   if (hostPaced && delivery.navigation === "free")
     issue(["delivery", "navigation"], "Free navigation needs participant-paced delivery.");
   if (!hostPaced && delivery.displayMode === "answer-controller")
     issue(["delivery", "displayMode"], "The answer controller needs host-paced delivery.");
-  // Guest participation is deferred (CONTEXT.md).
+
+  /* Registration. Guest participation is deferred (CONTEXT.md), so IITG accounts are the only way in. */
   if (registration.allowGuests)
     issue(["registration", "allowGuests"], "Guest participation isn't available yet.");
-  // Per-question timers are host-paced only.
-  if (!hostPaced && settings.timer.perQuestionEnabled)
+  else if (!registration.allowIITGAccounts)
+    issue(["registration", "allowIITGAccounts"], "Allow IITG accounts: guests can't join yet, so nobody could join this quiz.");
+
+  /* Timers. Participant-paced quizzes run on one shared overall timer and nothing else. */
+  if (!hostPaced && timer.perQuestionEnabled)
     issue(["settings", "timer", "perQuestionEnabled"], "Per-question timers are only supported in host-paced mode.");
-  // Time-based scoring needs a deadline to measure against: the per-question timer when
-  // host-paced, the single shared overall timer when participant-paced.
-  if (settings.scoring.mode === "time_based") {
-    if (hostPaced && !settings.timer.perQuestionEnabled)
-      issue(["settings", "scoring", "mode"], "Time-based scoring needs per-question timers.");
-    if (!hostPaced && !settings.timer.overallEnabled)
-      issue(["settings", "scoring", "mode"], "Time-based scoring needs the overall timer in participant-paced mode.");
+  if (!hostPaced && !timer.overallEnabled)
+    issue(["settings", "timer", "overallEnabled"], "Participant-paced quizzes need the overall timer; it is the only timer they use.");
+
+  /* Scoring. Time-based scoring measures each answer against its question's own timer. */
+  if (scoring.mode === "time_based") {
+    if (!hostPaced)
+      issue(["settings", "scoring", "mode"], "Time-based scoring is only available in host-paced quizzes. Use full scoring here.");
+    else if (!timer.perQuestionEnabled)
+      issue(["settings", "scoring", "mode"], "Time-based scoring needs per-question timers. Turn them on or use full scoring.");
   }
+
+  /* Randomization: the switch and its choices must agree. */
+  if (randomization.enabled) {
+    if (!randomization.randomizeQuestions && !randomization.randomizeOptions)
+      issue(["settings", "randomization", "enabled"], "Choose what to randomize (questions, options or both), or turn randomization off.");
+  } else {
+    if (randomization.randomizeQuestions)
+      issue(["settings", "randomization", "randomizeQuestions"], "Turn randomization on to shuffle questions, or untick this.");
+    if (randomization.randomizeOptions)
+      issue(["settings", "randomization", "randomizeOptions"], "Turn randomization on to shuffle options, or untick this.");
+  }
+
+  /* Leaderboard: the switch and its triggers must agree. */
+  const afterQuestions = leaderboard.showAfterQuestions;
+  if (leaderboard.enabled) {
+    if (!leaderboard.showManually && !leaderboard.showAtEnd && afterQuestions.length === 0)
+      issue(["settings", "leaderboard", "enabled"], "Choose when the leaderboard appears (after questions, manually or at the end), or turn it off.");
+  } else {
+    if (leaderboard.showManually)
+      issue(["settings", "leaderboard", "showManually"], "The leaderboard is off. Turn it on or untick this.");
+    if (leaderboard.showAtEnd)
+      issue(["settings", "leaderboard", "showAtEnd"], "The leaderboard is off. Turn it on or untick this.");
+    if (afterQuestions.length)
+      issue(["settings", "leaderboard", "showAfterQuestions"], "The leaderboard is off. Turn it on or clear these questions.");
+  }
+  if (afterQuestions.length && !hostPaced)
+    issue(["settings", "leaderboard", "showAfterQuestions"], "Showing the leaderboard after a question needs host-paced delivery; participants reach questions at different times.");
+  afterQuestions.forEach((slideId, index) => {
+    if (afterQuestions.indexOf(slideId) !== index)
+      issue(["settings", "leaderboard", "showAfterQuestions", index], "This question is already listed.");
+  });
 }
 
 export const pulseConfigSchema = z.strictObject({
@@ -209,12 +253,48 @@ export const pulseDeckSchema = z.strictObject({
     });
   }
 
-  // showAfterQuestions lists slide IDs of this deck.
+  // showAfterQuestions lists scored questions of this deck: a ranking only changes after one.
   settings.leaderboard.showAfterQuestions.forEach((slideId, index) => {
-    if (!slideIds.includes(slideId))
-      issue(["settings", "leaderboard", "showAfterQuestions", index], "Choose a slide from this deck.");
+    const slide = slides.find((candidate) => candidate.slideId === slideId);
+    const path = ["settings", "leaderboard", "showAfterQuestions", index];
+    if (!slide) issue(path, "Choose a slide from this deck.");
+    else if (slide.type !== "mcq" || slide.content.poll) issue(path, "Choose a scored question; the ranking only changes after one.");
   });
 });
+
+/**
+ * Extra rules a deck must meet before the quiz can be scheduled or its lobby opened.
+ * Drafts may break these while the host is still building (e.g. the leaderboard is on
+ * by default before any question exists); scheduled quizzes must keep meeting them.
+ */
+export function checkCompleteDeck(deck: { slides: readonly PulseSlide[]; settings: PulseSettings }, issue: ConfigIssue) {
+  const { slides, settings } = deck;
+  const questions = slides.filter((slide) => slide.type === "mcq");
+  const scored = questions.filter((slide) => !slide.content.poll);
+  if (questions.length === 0) issue(["slides"], "Add at least one question before the quiz can be scheduled.");
+  if (scored.length === 0) {
+    const noScore = "This deck has no scored questions";
+    if (settings.leaderboard.enabled)
+      issue(["settings", "leaderboard", "enabled"], `${noScore}, so there is no ranking to show. Turn the leaderboard off or add a scored question.`);
+    if (settings.reveal.showCorrectAnswer)
+      issue(["settings", "reveal", "showCorrectAnswer"], `${noScore}, so there is no correct answer to reveal. Untick this or add a scored question.`);
+    if (settings.reveal.showAnswerReview)
+      issue(["settings", "reveal", "showAnswerReview"], `${noScore}, so there is nothing to review. Untick this or add a scored question.`);
+    if (settings.reveal.showParticipantScore)
+      issue(["settings", "reveal", "showParticipantScore"], `${noScore}, so every score is 0. Untick this or add a scored question.`);
+  }
+  if (settings.randomization.enabled && settings.randomization.randomizeQuestions && questions.length < 2)
+    issue(["settings", "randomization", "randomizeQuestions"], "Add at least two questions to shuffle, or untick this.");
+}
+
+/** Draft rules plus the complete-deck rules: what Phase 3 checks before scheduling or opening the lobby. */
+export const pulseCompleteDeckSchema = pulseDeckSchema.superRefine((deck, ctx) =>
+  checkCompleteDeck(deck, (path, message) => ctx.addIssue({ code: "custom", path, message })));
+
+/** A scheduled quiz is ready to run, so every save must keep its deck complete. */
+export function pulseDeckSchemaForStatus(status: PulseQuizStatus) {
+  return status === "draft" ? pulseDeckSchema : pulseCompleteDeckSchema;
+}
 
 /** Order-preserving 0..n-1 renumbering; unaffected slides keep their relative order. */
 export function normalizeSlideOrder<T extends { order: number }>(slides: readonly T[]): T[] {

@@ -70,6 +70,11 @@ afterEach(async () => {
 afterAll(stopTestMongo);
 
 const expire = (id: string) => PulseQuiz.updateOne({ _id: id }, { $set: { "editorLock.expiresAt": new Date(Date.now() - 1000) } });
+// Opening the lobby must go through "scheduled" (design doc §7.9; enforced by the model).
+const openLobby = async (id: string) => {
+  await PulseQuiz.updateOne({ _id: id }, { $set: { status: "scheduled" } });
+  await PulseQuiz.updateOne({ _id: id }, { $set: { status: "lobby_open" } });
+};
 const auditCount = (id: string) => PulseAuditEvent.countDocuments({ quizId: id, type: "deck.saved" });
 /** Runs `before` right before the next fenced write, i.e. after every earlier check has passed. */
 function beforeNextWrite(before: () => Promise<void>) {
@@ -236,7 +241,7 @@ describe("deck save and reload", () => {
     const id = await makeQuiz(a);
     const token = await lock(id, a.email);
     expect((await json(await save(id, a.email, token, 0))).ok).toBe(true);
-    await PulseQuiz.updateOne({ _id: id }, { $set: { status: "lobby_open" } });
+    await openLobby(id);
     expect(await json(await save(id, a.email, token, 1, { slides: slides().slice(0, 1) }))).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     const stored = (await PulseQuiz.findById(id).lean())!;
     expect(stored.slides).toHaveLength(4);
@@ -249,7 +254,7 @@ describe("deck save and reload", () => {
     const a = await makeUser("a@iitg.ac.in");
     const id = await makeQuiz(a);
     const token = await lock(id, a.email);
-    beforeNextWrite(async () => { await PulseQuiz.updateOne({ _id: id }, { $set: { status: "lobby_open" } }); });
+    beforeNextWrite(async () => { await openLobby(id); });
     expect((await json(await save(id, a.email, token, 0))).error?.code).toBe("CONFLICT");
     expect((await PulseQuiz.findById(id).lean())!.slides).toHaveLength(0);
     expect(await auditCount(id)).toBe(0);

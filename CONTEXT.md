@@ -213,7 +213,50 @@ to the design docs: they stop a stale lock holder or tab from overwriting newer 
 Configuration copy (design docs, quiz history): `POST /api/admin/pulse` accepts an
 optional `copyConfigFrom` quiz ID. The source's delivery, registration and settings
 are validated and stored in the same audited creation transaction; slides are never
-copied. No new `PULSE_*` error codes were added in this phase.
+copied. If the source's "show after these questions" list was its leaderboard's only
+trigger, the copy enables manual showing so the leaderboard stays reachable. No new
+`PULSE_*` error codes were added in this phase.
+
+### Configuration validation and lifecycle lock
+
+All rules live in `deckSchemas.ts` and are shared by the API, the model and the editor,
+which checks a draft with the same rules before sending a save. Errors are
+`VALIDATION_ERROR` with field paths (`slides.2.content.points`, `settings.timer.overallEnabled`).
+
+- **Scoring (maintainer decisions):** each MCQ has `points` (1–100). There is no
+  negative marking: a wrong answer, no answer, and any poll answer score 0, so scores
+  are never negative. `time_based` scoring (100% falling linearly to 50% at the
+  deadline) is host-paced only, needs per-question timers, and needs a timer on every
+  scored question. Answers are all-or-nothing (exact set of correct options).
+- **Timers:** per-question timers are host-paced only (5–3600 s, at most the overall
+  timer). Participant-paced quizzes must use the overall timer (1–86 400 s).
+- **Randomization:** host-paced quizzes shuffle once per room (so a shared screen and
+  the answer controller stay consistent); participant-paced quizzes shuffle per
+  participant. The switch and its choices must agree.
+- **Leaderboard:** the switch and its triggers must agree, and an enabled leaderboard
+  needs at least one trigger. "After these questions" lists scored MCQs only, without
+  duplicates, and is host-paced only.
+- **Registration:** guests are deferred, so IITG accounts can't be switched off.
+- **Complete deck** (`pulseCompleteDeckSchema`): draft rules plus at least one
+  question, two for question shuffling, and no leaderboard or answer/score reveal
+  when nothing is scored. Drafts may be saved without meeting these; every save of a
+  `scheduled` quiz must. The deck DTO reports `status` and `readiness`. Phase 3's
+  schedule and open-lobby actions must check this schema.
+- **Operations** (`POST .../deck/operations`): `create`, `update`, `delete`,
+  `duplicate`, `reorder` and `config` (replaces whole sections). Each is checked as it
+  applies, then the result is checked as a whole; errors map back to `operations.N.*`.
+
+Lifecycle (`lifecycle.ts`, design doc §7.9): `PULSE_STATUS_TRANSITIONS` is the only
+allowed set of status changes, and nothing leads back to `draft` or `scheduled`. The
+`PulseQuiz` model enforces it for every write: document saves reject illegal
+transitions and any change to `slides`, `delivery`, `registration`, `settings` or
+`deckVersion` once the stored status is past `scheduled`; `updateOne`, `updateMany`
+and `findOneAndUpdate` filters are narrowed so such writes match nothing; whole-document
+replacement is refused. Both rules are judged against the status before the write, so
+one update may open the lobby and record final configuration together. `bulkWrite`
+and raw collection writes bypass Mongoose and must not be used for Pulse quizzes.
+Scheduling, opening the lobby and cancelling are Phase 3. Audience Q&A slides and
+comments are out of scope for now.
 
 ## Database Notes
 

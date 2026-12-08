@@ -65,10 +65,21 @@ export async function createQuiz(request: Request): Promise<AppResult<PulseQuizD
     const source = await PulseQuiz.findById(sourceId).select("delivery registration settings").lean();
     if (!source) return err("PULSE_QUIZ_NOT_FOUND", "The quiz to copy from could not be found.");
     const config = readStoredConfig(source);
+    const { leaderboard } = config.settings;
     const checked = pulseConfigSchema.safeParse({
       ...config,
-      // Slide IDs in this list belong to the source deck.
-      settings: { ...config.settings, leaderboard: { ...config.settings.leaderboard, showAfterQuestions: [] } },
+      settings: {
+        ...config.settings,
+        leaderboard: {
+          ...leaderboard,
+          // Slide IDs in this list belong to the source deck.
+          showAfterQuestions: [],
+          // If those questions were its only trigger, the host can still show it after any
+          // question manually; otherwise an enabled leaderboard would never appear.
+          showManually: leaderboard.showManually ||
+            (leaderboard.enabled && !leaderboard.showAtEnd && leaderboard.showAfterQuestions.length > 0),
+        },
+      },
     });
     if (!checked.success) {
       return err("VALIDATION_ERROR", "That quiz's configuration can't be copied.", { fields: zodIssuesToFields(checked.error.issues) });

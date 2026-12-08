@@ -97,9 +97,66 @@ describe("Phase 2.3 explicit slide-operation saves (mocked database)", () => {
   });
 
   it("removes deleted slides from leaderboard triggers", async () => {
-    quiz.settings.leaderboard.showAfterQuestions = ["info", "mcq"];
-    expect((await command([{ operation: "delete", slideId: "mcq" }])).status).toBe(200);
-    expect(quiz.settings.leaderboard.showAfterQuestions).toEqual(["info"]);
+    quiz.settings.leaderboard.showAfterQuestions = ["mcq"];
+    expect((await command([{ operation: "duplicate", slideId: "mcq" }])).status).toBe(200);
+    const copyId = quiz.slides[2].slideId;
+    quiz.settings.leaderboard.showAfterQuestions = ["mcq", copyId];
+    expect((await command([{ operation: "delete", slideId: "mcq" }], { deckVersion: 1 })).status).toBe(200);
+    expect(quiz.settings.leaderboard.showAfterQuestions).toEqual([copyId]);
+  });
+
+  it("reorders slides by ID", async () => {
+    const response = await command([{ operation: "reorder", slideId: "mcq", toIndex: 0 }]);
+    expect(response.status).toBe(200);
+    expect(quiz.slides.map((slide) => [slide.slideId, slide.order])).toEqual([["mcq", 0], ["info", 1]]);
+  });
+
+  it("rejects a reorder outside the deck at the operation's field", async () => {
+    const response = await command([{ operation: "reorder", slideId: "mcq", toIndex: 5 }]);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.fields).toHaveProperty(["operations.0.toIndex"]);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("replaces configuration sections and validates them with the deck", async () => {
+    const { settings } = defaultPulseConfig();
+    const response = await command([{ operation: "config", settings: { ...settings, scoring: { mode: "time_based" } } }]);
+    // Time-based scoring needs a timer on the scored question: reported where the problem is.
+    expect(response.status).toBe(400);
+    // The slide wasn't changed by this command, so its error keeps the deck path.
+    expect((await response.json()).error.fields).toEqual({ "slides.1.content.timerSeconds": [expect.stringContaining("time-based")] });
+    expect(write).not.toHaveBeenCalled();
+
+    const timed = await command([
+      { operation: "update", slideId: "mcq", content: { ...mcq.content, timerSeconds: 30 } },
+      { operation: "config", settings: { ...settings, scoring: { mode: "time_based" } } },
+    ]);
+    expect(timed.status).toBe(200);
+    expect(quiz.settings.scoring.mode).toBe("time_based");
+  });
+
+  it("maps errors in a replaced section back to its config operation", async () => {
+    const { delivery, settings } = defaultPulseConfig();
+    // Per-question timers are on by default, which participant-paced mode doesn't support.
+    const unchanged = await command([{ operation: "config", delivery: { ...delivery, mode: "participant-paced" } }]);
+    expect(unchanged.status).toBe(400);
+    expect((await unchanged.json()).error.fields).toEqual({ "settings.timer.perQuestionEnabled": [expect.any(String)] });
+
+    const replaced = await command([
+      { operation: "config", delivery: { ...delivery, mode: "participant-paced" } },
+      { operation: "config", settings: { ...settings, timer: { ...settings.timer, overallEnabled: false, perQuestionEnabled: false } } },
+    ]);
+    expect(replaced.status).toBe(400);
+    expect((await replaced.json()).error.fields).toEqual({ "operations.1.settings.timer.overallEnabled": [expect.stringContaining("overall timer")] });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("rejects a config operation with an invalid section before anything is applied", async () => {
+    const response = await command([{ operation: "config", registration: { maxParticipants: 0 } }]);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.fields).toHaveProperty(["operations.0.registration.maxParticipants"]);
+    expect((await command([{ operation: "config" }])).status).toBe(400);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -286,7 +343,8 @@ describe("Phase 2.3 explicit slide-operation saves (mocked database)", () => {
     vi.spyOn(PulseQuiz, "findById").mockReturnValue({ select: () => ({ lean: async () => quiz }) } as never);
     expect((await command([{ operation: "delete", slideId: "info" }])).status).toBe(409);
     expect(write.mock.calls[0][0]).toMatchObject({
-      status: { $in: ["draft", "scheduled"] },
+      // The status the deck was validated against; the model guard adds the editable check.
+      status: "draft",
       "editorLock.lockedBy": new mongoose.Types.ObjectId(userId),
       "editorLock.token": lockToken,
       "editorLock.expiresAt": { $gt: expect.any(Date) },

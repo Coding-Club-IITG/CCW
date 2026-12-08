@@ -2,12 +2,17 @@ import { PULSE_TIME_BASED_MIN_PERCENT, type PulseScoringMode } from "@/lib/pulse
 import type { PulseSlide } from "@/lib/pulse/deckSchemas";
 
 // Pure scoring for MCQ slides (no I/O, no clock): the caller passes the elapsed time.
-// Scores are whole points, at most the question's `points` (itself capped at 100).
+// Scores are whole points between 0 and the question's `points` (itself capped at 100).
 //
 //   full        correct -> points
 //   time_based  correct -> points * (50% + 50% * timeRemaining / timeLimit)
-//               i.e. 100% at the start of the question, falling linearly to 50% at the deadline
-//   wrong answers and polls -> 0
+//               i.e. 100% at the start of the question, falling linearly to 50% at the deadline.
+//               Host-paced quizzes only; the limit is the question's own timer.
+//   wrong       -> 0
+//   no answer   -> 0
+//   polls       -> 0
+//
+// There is no negative marking (maintainer decision), so scores are never negative.
 
 type McqContent = Extract<PulseSlide, { type: "mcq" }>["content"];
 
@@ -33,10 +38,11 @@ export function timeBasedScore(points: number, elapsedMs: number, limitMs: numbe
 export function scoreMcqAnswer(input: {
   mode: PulseScoringMode;
   content: Pick<McqContent, "correctOptions" | "poll" | "points">;
+  /** The final locked selection; an empty selection means the participant didn't answer. */
   selected: readonly number[];
   /** Time since the question opened. Used by `time_based` only. */
   elapsedMs?: number;
-  /** The question's time limit (per-question timer, or the overall timer when participant-paced). */
+  /** The question's own timer (time-based scoring is host-paced only). */
   limitMs?: number;
 }): number {
   const { mode, content, selected } = input;

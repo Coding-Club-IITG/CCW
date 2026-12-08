@@ -5,6 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import MarkdownRenderer from "@/components/blog/MarkdownRenderer";
 import Button from "@/components/shared/Button";
 import MarkdownEditor from "@/components/shared/MarkdownEditor";
+import { PULSE_DECK_LIMITS } from "@/lib/pulse/constants";
 import type { PulseSlide } from "@/lib/pulse/deckSchemas";
 
 import styles from "./PulseSlideCanvas.module.scss";
@@ -116,13 +117,13 @@ function McqFields({ slide, readOnly, timerEnabled, errors, onChange, onAddOptio
         </label>
         <div className={styles.field}>
           <label htmlFor={`points-${id}`}>Points</label>
-          <input id={`points-${id}`} type="number" min={1} step={1} value={content.points} disabled={content.poll}
+          <input id={`points-${id}`} type="number" min={1} max={PULSE_DECK_LIMITS.maxQuestionPoints} step={1} value={content.points} disabled={content.poll}
             onChange={(event) => onChange(id, { points: Number(event.target.value) })} />
           <FieldErrors errors={errors} name="content.points" />
         </div>
         <div className={styles.field}>
           <label htmlFor={`timer-${id}`}>Timer (seconds)</label>
-          <input id={`timer-${id}`} type="number" min={1} step={1} value={content.timerSeconds ?? ""} disabled={!timerEnabled && content.timerSeconds === null}
+          <input id={`timer-${id}`} type="number" min={PULSE_DECK_LIMITS.minQuestionSeconds} max={PULSE_DECK_LIMITS.maxQuestionSeconds} step={1} value={content.timerSeconds ?? ""} disabled={!timerEnabled && content.timerSeconds === null}
             onChange={(event) => onChange(id, { timerSeconds: numberOrNull(event.target.value) })} />
           {timerEnabled ? null : <p className={styles.hint}>Per-question timers need host-paced delivery with per-question timers turned on.</p>}
           <FieldErrors errors={errors} name="content.timerSeconds" />

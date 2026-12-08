@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { defaultPulseConfig, type PulseSlide } from "@/lib/pulse/deckSchemas";
-import { createDeckEditorStore, isDirty, type DeckSnapshot, type ServerDeck } from "@/lib/pulse/deckEditorStore";
+import { createDeckEditorStore, draftErrors, isDirty, type DeckSnapshot, type ServerDeck } from "@/lib/pulse/deckEditorStore";
 
 const slides = (): PulseSlide[] => [
   { slideId: "a", order: 0, type: "info", content: { markdown: "# Welcome" } },
@@ -174,5 +174,44 @@ describe("slide operations through deck.ts", () => {
     expect(get().draft.slides[1].content).toMatchObject({ options: ["4", "5"], correctOptions: [0] });
     a.setMcqOptionCorrect("b", 1, true);
     expect(get().draft.slides[1].content).toMatchObject({ correctOptions: [1] });
+  });
+});
+
+describe("validation before saving", () => {
+  it("reports problems locally with the server's field keys and sends nothing", () => {
+    const { a, get } = setup();
+    a.updateSlide("b", { points: 500 });
+    expect(a.beginSave()).toBeNull();
+    const { save } = get();
+    expect(save.state).toBe("error");
+    expect(save.state === "error" && save.fields).toEqual({ "slides.1.content.points": [expect.any(String)] });
+    expect(isDirty(get())).toBe(true);
+  });
+
+  it("checks cross-section rules too", () => {
+    const { a } = setup();
+    const { settings } = defaultPulseConfig();
+    a.updateConfig({ settings: { ...settings, randomization: { ...settings.randomization, randomizeOptions: true } } });
+    expect(a.beginSave()).toBeNull();
+  });
+
+  it("lets a valid draft save", () => {
+    const { a, get } = setup();
+    a.updateSlide("b", { points: 20 });
+    expect(a.beginSave()).toMatchObject({ deckVersion: 3 });
+    expect(get().save.state).toBe("saving");
+  });
+
+  it("requires a complete deck once the quiz is scheduled", () => {
+    const quietInfoOnly: DeckSnapshot = {
+      ...defaultPulseConfig(),
+      slides: [slides()[0]],
+    };
+    quietInfoOnly.settings.leaderboard = { enabled: false, showAfterQuestions: [], showManually: false, showAtEnd: false };
+    expect(draftErrors(quietInfoOnly, "draft")).toEqual({});
+    expect(draftErrors(quietInfoOnly, "scheduled")).toHaveProperty("slides");
+    const scheduled = setup({ ...quietInfoOnly, status: "scheduled" });
+    scheduled.a.updateSlide("a", { markdown: "Edited" });
+    expect(scheduled.a.beginSave()).toBeNull();
   });
 });

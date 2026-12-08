@@ -17,6 +17,7 @@ import {
   type PulseQuizStatus,
 } from "@/lib/pulse/constants";
 import { pulseConfigSchema, pulseSlideSchema } from "@/lib/pulse/deckSchemas";
+import { guardPulseQuizUpdate, pulseQuizSaveViolations } from "@/lib/pulse/lifecycle";
 
 const { Schema } = mongoose;
 const { ObjectId, Mixed } = Schema.Types;
@@ -237,6 +238,38 @@ const PulseQuizSchema = new Schema(
   },
   { timestamps: true }, // createdAt / updatedAt
 );
+
+/* ---------- Lifecycle fence (lib/pulse/lifecycle) ---------- */
+
+// The status a document was loaded with: document saves judge lock and transition rules
+// against it rather than against the (possibly modified) in-memory value.
+PulseQuizSchema.post("init", function () {
+  this.$locals.storedStatus = this.status;
+});
+PulseQuizSchema.post("save", function () {
+  this.$locals.storedStatus = this.status;
+});
+
+PulseQuizSchema.pre("validate", function () {
+  const storedStatus = this.$locals.storedStatus as PulseQuizStatus | undefined;
+  if (this.isNew || !storedStatus) return;
+  const violations = pulseQuizSaveViolations({
+    storedStatus,
+    nextStatus: this.status,
+    modifiedPaths: this.modifiedPaths().filter((path) => !path.includes(".")),
+  });
+  for (const [path, message] of Object.entries(violations)) this.invalidate(path, message);
+});
+
+// Query writes can't see the stored status, so the filter is narrowed instead: a write
+// that would edit a locked deck or make an illegal status change matches nothing.
+PulseQuizSchema.pre(["updateOne", "updateMany", "findOneAndUpdate"], function () {
+  this.setQuery(guardPulseQuizUpdate(this.getFilter(), this.getUpdate()));
+});
+// Whole-document replacement would bypass both rules.
+PulseQuizSchema.pre(["replaceOne", "findOneAndReplace"], function () {
+  throw new Error("PulseQuiz documents must be changed with update operators so lifecycle locks are enforced.");
+});
 
 PulseQuizSchema.pre("validate", function () {
   const owners = this.hostAssignments.filter((host) => host.role === "owner");

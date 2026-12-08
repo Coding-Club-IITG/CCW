@@ -45,7 +45,8 @@ async function seed() {
       ...config.settings,
       timer: { ...config.settings.timer, overallDurationSeconds: 900, perQuestionEnabled: false },
       reveal: { ...config.settings.reveal, showCorrectAnswer: true },
-      leaderboard: { ...config.settings.leaderboard, showAfterQuestions: ["s2"] },
+      // "After these questions" is host-paced only; see the host-paced copy test below.
+      leaderboard: { ...config.settings.leaderboard, showAfterQuestions: [] },
     },
     slides: [
       { slideId: "s1", order: 0, type: "info", content: { markdown: "# Old" } },
@@ -89,6 +90,21 @@ describe("creating a quiz from a past quiz's configuration", () => {
       registration: { maxParticipants: 42 },
       settings: { timer: { overallDurationSeconds: 900 } },
     });
+  });
+
+  it("drops the source's question IDs and keeps a leaderboard that relied on them reachable", async () => {
+    const { admin } = await seed();
+    const config = defaultPulseConfig();
+    const source = await PulseQuiz.create({
+      title: "Host-paced", status: "draft", roomCode: "HST222", ownerId: admin.id,
+      hostAssignments: [{ email: admin.email, role: "owner", userId: admin.id, assignedBy: admin.id }],
+      settings: { ...config.settings, leaderboard: { enabled: true, showAfterQuestions: ["s2"], showManually: false, showAtEnd: false } },
+      slides: [{ slideId: "s2", order: 0, type: "mcq", content: { text: "Q?", options: ["a", "b"], correctOptions: [0], multipleAnswers: false, poll: false, points: 100, timerSeconds: null } }],
+    });
+    const result = await json(await create(request("POST", { title: "Copy", ownerEmail: "host@iitg.ac.in", copyConfigFrom: source.id })));
+    expect(result.ok).toBe(true);
+    const created = (await PulseQuiz.findById(result.data.id).lean())!;
+    expect(created.settings?.leaderboard).toMatchObject({ enabled: true, showAfterQuestions: [], showManually: true, showAtEnd: false });
   });
 
   it("creates a default quiz when nothing is selected", async () => {

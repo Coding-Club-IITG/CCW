@@ -1,6 +1,7 @@
 import { createStore } from "zustand/vanilla";
 
-import { pulseErrorMessage, type PulseSlideType } from "@/lib/pulse/constants";
+import { zodIssuesToFields } from "@/lib/api/result";
+import { pulseErrorMessage, type PulseQuizStatus, type PulseSlideType } from "@/lib/pulse/constants";
 import {
   addMcqOption,
   addSlide,
@@ -12,7 +13,14 @@ import {
   updateSlide,
   type DeckResult,
 } from "@/lib/pulse/deck";
-import type { PulseDelivery, PulseRegistration, PulseSettings, PulseSlide } from "@/lib/pulse/deckSchemas";
+import {
+  normalizeRawSlides,
+  pulseDeckSchemaForStatus,
+  type PulseDelivery,
+  type PulseRegistration,
+  type PulseSettings,
+  type PulseSlide,
+} from "@/lib/pulse/deckSchemas";
 
 /** Everything a save writes. Slide edits go through deck.ts; config edits replace whole sections. */
 export type DeckSnapshot = {
@@ -34,12 +42,23 @@ export type EditorState = {
   /** What the host is editing. */
   draft: DeckSnapshot;
   deckVersion: number;
+  /** Decides which rules a save must meet: a scheduled quiz must keep a complete deck. */
+  status: PulseQuizStatus;
   canEdit: boolean;
   selectedSlideId: string | null;
   save: SaveState;
 };
 
-export type ServerDeck = DeckSnapshot & { deckVersion: number };
+export type ServerDeck = DeckSnapshot & { deckVersion: number; status?: PulseQuizStatus };
+
+/**
+ * Field errors for a draft under the same shared rules the server applies, keyed like the
+ * server's (e.g. "slides.2.content.points"). Empty when the draft can be saved.
+ */
+export function draftErrors(draft: DeckSnapshot, status: PulseQuizStatus = "draft"): Record<string, string[]> {
+  const parsed = pulseDeckSchemaForStatus(status).safeParse({ ...draft, slides: normalizeRawSlides(draft.slides) });
+  return parsed.success ? {} : zodIssuesToFields(parsed.error.issues);
+}
 export type SaveBody = DeckSnapshot & { deckVersion: number };
 
 export function deepEqual(a: unknown, b: unknown): boolean {
@@ -64,6 +83,7 @@ export function createDeckEditorStore(initial: ServerDeck, options: { canEdit?: 
     saved: base,
     draft: snapshotOf(base),
     deckVersion: initial.deckVersion,
+    status: initial.status ?? "draft",
     canEdit: options.canEdit ?? false,
     selectedSlideId: base.slides[0]?.slideId ?? null,
     save: { state: "idle" },
@@ -148,10 +168,19 @@ export function createDeckEditorStore(initial: ServerDeck, options: { canEdit?: 
       return true;
     },
 
-    /** Marks a save as started and returns the body to send, or null when saving isn't possible. */
+    /**
+     * Marks a save as started and returns the body to send, or null when saving isn't
+     * possible. A draft that breaks the shared deck rules is reported straight away, with
+     * the same field errors the server would return, and nothing is sent.
+     */
     beginSave(): SaveBody | null {
       const state = getState();
       if (!state.canEdit || state.save.state === "saving") return null;
+      const fields = draftErrors(state.draft, state.status);
+      if (Object.keys(fields).length) {
+        actions.saveFailed({ code: "VALIDATION_ERROR", message: "The deck has problems that must be fixed before saving.", fields });
+        return null;
+      }
       setState({ save: { state: "saving" } });
       return { ...structuredClone(state.draft), deckVersion: state.deckVersion };
     },
@@ -160,7 +189,7 @@ export function createDeckEditorStore(initial: ServerDeck, options: { canEdit?: 
       const next = snapshotOf(deck);
       const { selectedSlideId } = getState();
       setState({
-        saved: next, draft: snapshotOf(next), deckVersion: deck.deckVersion,
+        saved: next, draft: snapshotOf(next), deckVersion: deck.deckVersion, status: deck.status ?? getState().status,
         selectedSlideId: next.slides.some((s) => s.slideId === selectedSlideId) ? selectedSlideId : (next.slides[0]?.slideId ?? null),
         save: { state: "saved" },
       });
@@ -169,7 +198,7 @@ export function createDeckEditorStore(initial: ServerDeck, options: { canEdit?: 
     loadLatest(deck: ServerDeck) {
       const next = snapshotOf(deck);
       setState({
-        saved: next, draft: snapshotOf(next), deckVersion: deck.deckVersion,
+        saved: next, draft: snapshotOf(next), deckVersion: deck.deckVersion, status: deck.status ?? getState().status,
         selectedSlideId: next.slides[0]?.slideId ?? null,
         save: { state: "idle" },
       });
