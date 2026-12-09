@@ -18,6 +18,38 @@
   }
 }
 
+.candidateHeading {
+  flex-wrap: nowrap;
+  gap: 1rem;
+}
+.help {
+  position: relative;
+  flex: none;
+}
+.helpButton {
+  @include icon-button(36px);
+}
+.helpPopover {
+  position: absolute;
+  z-index: var(--z-popover);
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: min(18rem, calc(100vw - 3rem));
+  padding: 0.85rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px var(--shadow-lg);
+  font-size: 0.875rem;
+  strong {
+    color: var(--foreground-strong);
+  }
+  p {
+    margin: 0.35rem 0 0;
+    color: var(--foreground-secondary);
+    line-height: 1.5;
+  }
+}
+
 .meta,
 .sectionHead > span {
   @include micro-label($text-xs, 0.09em);
@@ -68,6 +100,7 @@
 }
 .sectionHead h2,
 .panel h2,
+.selection h2,
 .confirmation h2 {
   @include section-title($margin: 0);
 }
@@ -194,6 +227,48 @@
 .tool:last-child {
   border-bottom: 1px solid var(--border);
 }
+.archiveAction {
+  border-top: 1px solid var(--border);
+  padding-top: 0.85rem;
+}
+.selection {
+  @include form-panel($padding: 1rem);
+  margin-bottom: 1.5rem;
+  > * + * {
+    margin-top: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--border);
+  }
+  .fields {
+    margin-top: 0;
+  }
+}
+.selectionHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  p {
+    margin-top: 0.3rem;
+    color: var(--foreground-secondary);
+    font-size: 0.875rem;
+  }
+}
+.schedulePreview {
+  h3 {
+    font-size: 0.95rem;
+    color: var(--foreground-strong);
+  }
+  p {
+    margin-top: 0.4rem;
+    font-size: 0.875rem;
+  }
+}
+.tool > .schedulePreview {
+  padding-block: 0.85rem;
+  border-top: 1px solid var(--border);
+}
 
 .fields,
 .formStack {
@@ -203,6 +278,15 @@
 }
 .fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.bookingForm {
+  margin: 0;
+  gap: 1rem;
+}
+.accountEmail {
+  color: var(--foreground-secondary);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 .full {
   grid-column: 1/-1;
@@ -282,7 +366,15 @@
     font-size: 0.94rem;
   }
 }
-.slot[data-highlight] {
+.slot[data-status="Booked"] {
+  background: var(--surface-secondary);
+  color: var(--muted);
+  border-inline-start-color: var(--border);
+  .time {
+    color: inherit;
+  }
+}
+.slot[data-status="Your interview"] {
   border-inline-start-color: var(--primary);
   background: var(--accent-bg);
 }
@@ -338,15 +430,22 @@
   }
 }
 @media (max-width: 480px) {
+  .help {
+    align-self: flex-end;
+  }
   .slot {
-    gap: 0.4rem;
-  }
-  .slot > strong {
-    min-width: 0;
-  }
-  .time {
-    min-width: 0;
-    flex: 1.4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.15rem 0.5rem;
+    > strong,
+    .time {
+      grid-column: 1;
+      min-width: 0;
+    }
+    > button {
+      grid-column: 2;
+      grid-row: 1 / 3;
+    }
   }
   .list a {
     gap: 0.6rem;

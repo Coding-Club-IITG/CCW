@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { INTERVIEW_DECISIONS } from "@/lib/constants";
 import {
   shiftSlots,
@@ -112,7 +112,13 @@ export function Settings({
   );
 }
 
-export function AddSlots({ preview }: { preview: (items: Period[]) => void }) {
+export function AddSlots({
+  preview,
+  children,
+}: {
+  preview: (items: Period[]) => void;
+  children: ReactNode;
+}) {
   const [date, setDate] = useState("");
   const [mode, setMode] = useState("window");
   const [error, setError] = useState("");
@@ -209,6 +215,7 @@ export function AddSlots({ preview }: { preview: (items: Period[]) => void }) {
         <Button type="submit">Preview slots</Button>
         {error && <InlineNotice tone="error">{error}</InlineNotice>}
       </form>
+      {children}
     </details>
   );
 }
@@ -303,9 +310,11 @@ export function Evaluate({
 export function MoveForm({
   slots,
   preview,
+  children,
 }: {
   slots: Slot[];
   preview: (move: Slot[]) => void;
+  children: ReactNode;
 }) {
   const [startDay, setStartDay] = useState(formatNumericDate(slots[0].start));
   const [endDay, setEndDay] = useState(formatNumericDate(slots[0].end));
@@ -374,7 +383,10 @@ export function MoveForm({
         )}
       </div>
       {error && <InlineNotice tone="error">{error}</InlineNotice>}
-      <Button type="submit">Preview move</Button>
+      <div className={styles.actions}>
+        <Button type="submit">Preview move</Button>
+        {children}
+      </div>
     </form>
   );
 }

@@ -121,6 +121,42 @@ export default function OrganizerCalendar({
     selected.length === 1
       ? view.slots.find((s) => s.id === selected[0].id)
       : null;
+  const schedulePreview = editable && preview && (
+    <section className={styles.schedulePreview} aria-label="Schedule preview">
+      <h3>Schedule preview</h3>
+      {preview.edit.remove.length > 0 && (
+        <p>
+          Remove {preview.edit.remove.length} open{" "}
+          {preview.edit.remove.length === 1 ? "interview" : "interviews"}.
+        </p>
+      )}
+      {preview.edit.remove.length === 0 && (
+        <ul className={styles.preview}>
+          {[...preview.edit.add, ...preview.edit.move].map((s, i) => (
+            <li key={i}>
+              {formatDateTime(s.start)} - {formatTime(s.end)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {issue && <InlineNotice tone="error">{issue}</InlineNotice>}
+      <div className={styles.actions}>
+        <Button
+          variant="primary"
+          disabled={saving || !!issue}
+          onClick={async () => {
+            if (await save(preview.edit, preview.revision)) {
+              setSelection(null);
+              setPreview(null);
+            }
+          }}
+        >
+          Save schedule
+        </Button>
+        <Button onClick={() => setPreview(null)}>Cancel preview</Button>
+      </div>
+    </section>
+  );
   return (
     <>
       <BackLink href="/admin/interviews" label="Interview Scheduler" />
@@ -214,7 +250,69 @@ export default function OrganizerCalendar({
             )}
           </DayCalendar>
         </div>
-        <aside className={styles.sidebar} aria-label="Link settings">
+        <aside className={styles.sidebar} aria-label="Schedule tools">
+          {selection && (
+            <section
+              className={styles.selection}
+              aria-label="Selected interviews"
+            >
+              <header className={styles.selectionHeader}>
+                <div>
+                  <h2>
+                    {single
+                      ? (single.booking?.name ?? "Open interview")
+                      : selected.length + " selected"}
+                  </h2>
+                  {single && (
+                    <p>
+                      {formatDateTime(single.start)} - {formatTime(single.end)}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="small"
+                  onClick={() => {
+                    setSelection(null);
+                    setPreview(null);
+                  }}
+                >
+                  Clear selection
+                </Button>
+              </header>
+              {single?.booking && (
+                <Evaluate
+                  key={single.booking.bookingId}
+                  slot={single}
+                  view={view}
+                  save={save}
+                  busy={saving}
+                />
+              )}
+              {editable && (
+                <MoveForm
+                  key={selected.map((s) => s.id).join(",")}
+                  slots={selected}
+                  preview={(move) => stage({ move }, selection.revision)}
+                >
+                  <Button
+                    onClick={() =>
+                      stage(
+                        { remove: selected.map((s) => s.id) },
+                        selection.revision,
+                      )
+                    }
+                    disabled={selected.some(
+                      (s) => view.slots.find((v) => v.id === s.id)?.booking,
+                    )}
+                  >
+                    Preview removal
+                  </Button>
+                </MoveForm>
+              )}
+              {preview?.edit.add.length === 0 && schedulePreview}
+            </section>
+          )}
           <div className={styles.sectionHead}>
             <h2>Link settings</h2>
           </div>
@@ -232,97 +330,13 @@ export default function OrganizerCalendar({
             )}
           </div>
           {editable && (
-            <AddSlots preview={(add) => stage({ add }, view.revision)} />
-          )}
-          {selection && (
-            <section className={styles.panel}>
-              <h2>
-                {single
-                  ? (single.booking?.name ?? "Open interview")
-                  : selected.length + " selected"}
-              </h2>
-              {single && (
-                <p>
-                  {formatDateTime(single.start)} - {formatTime(single.end)}
-                </p>
-              )}
-              {single?.booking && (
-                <Evaluate
-                  key={single.booking.bookingId}
-                  slot={single}
-                  view={view}
-                  save={save}
-                  busy={saving}
-                />
-              )}
-              {editable && (
-                <MoveForm
-                  key={selected.map((s) => s.id).join(",")}
-                  slots={selected}
-                  preview={(move) => stage({ move }, selection.revision)}
-                />
-              )}
-              <div className={styles.actions}>
-                {editable && (
-                  <Button
-                    onClick={() =>
-                      stage(
-                        { remove: selected.map((s) => s.id) },
-                        selection.revision,
-                      )
-                    }
-                    disabled={selected.some(
-                      (s) => view.slots.find((v) => v.id === s.id)?.booking,
-                    )}
-                  >
-                    Preview removal
-                  </Button>
-                )}
-                <Button
-                  onClick={() => {
-                    setSelection(null);
-                    setPreview(null);
-                  }}
-                >
-                  Clear selection
-                </Button>
-              </div>
-            </section>
-          )}
-          {editable && preview && (
-            <section className={styles.panel} aria-label="Schedule preview">
-              <h2>Schedule preview</h2>
-              {preview.edit.remove.length > 0 && (
-                <p>Remove {preview.edit.remove.length} open interview(s).</p>
-              )}
-              <ul className={styles.preview}>
-                {[...preview.edit.add, ...preview.edit.move].map((s, i) => (
-                  <li key={i}>
-                    {formatDateTime(s.start)} - {formatTime(s.end)}
-                  </li>
-                ))}
-              </ul>
-              {issue && <InlineNotice tone="error">{issue}</InlineNotice>}
-              <div className={styles.actions}>
-                <Button
-                  variant="primary"
-                  disabled={saving || !!issue}
-                  onClick={async () => {
-                    if (await save(preview.edit, preview.revision)) {
-                      setSelection(null);
-                      setPreview(null);
-                    }
-                  }}
-                >
-                  Save schedule
-                </Button>
-                <Button onClick={() => setPreview(null)}>Cancel preview</Button>
-              </div>
-            </section>
+            <AddSlots preview={(add) => stage({ add }, view.revision)}>
+              {!!preview?.edit.add.length && schedulePreview}
+            </AddSlots>
           )}
           {editable && <Settings view={view} save={save} busy={saving} />}
           {view.state === "published" && (
-            <div className={styles.actions}>
+            <div className={styles.archiveAction}>
               <Button
                 disabled={saving}
                 onClick={async () => {
