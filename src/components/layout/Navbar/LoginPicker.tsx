@@ -13,11 +13,13 @@ import styles from "./Navbar.module.scss";
 export default function LoginPicker({
   disabled,
   navigationKey,
+  label = "Login",
   onDevelopmentLogin,
   onError,
 }: {
   disabled: boolean;
   navigationKey: string;
+  label?: string;
   onDevelopmentLogin: () => void;
   onError: (code: string) => void;
 }) {
@@ -87,11 +89,7 @@ export default function LoginPicker({
           else setOpen(true);
         }}
       >
-        {busy
-          ? "Redirecting…"
-          : open
-            ? AUTH_PROVIDER_LABELS.microsoft
-            : "Login"}
+        {busy ? "Redirecting…" : open ? AUTH_PROVIDER_LABELS.microsoft : label}
       </button>
       <div id={id} hidden={!open} className={styles.loginChoices}>
         <button

@@ -15,6 +15,8 @@ import {
   formatTime,
 } from "@/lib/shared/dates";
 
+import CurrentTimeMarker from "@/components/shared/CurrentTimeMarker";
+
 import type { ContestEntry } from "./CPPageClient";
 import styles from "./ContestCalendar.module.scss";
 
@@ -251,12 +253,7 @@ export default function ContestCalendar({ contests }: Props) {
                 ))}
 
                 {/* Current time indicator */}
-                {isToday && (
-                  <div
-                    className={styles.currentTimeLine}
-                    style={{ top: `${timePercent}%` }}
-                  />
-                )}
+                {isToday && <CurrentTimeMarker top={`${timePercent}%`} />}
 
                 {/* Contest bars */}
                 {computeOverlapColumns(dayContests, date).map(
@@ -333,7 +330,7 @@ export default function ContestCalendar({ contests }: Props) {
             {formatShortDate(popover.contest.startTime)}
             {formatDateInput(popover.contest.startTime) !==
               formatDateInput(popover.contest.endTime) &&
-              ` – ${formatShortDate(popover.contest.endTime)}`}
+              ` - ${formatShortDate(popover.contest.endTime)}`}
           </div>
         </div>
       )}

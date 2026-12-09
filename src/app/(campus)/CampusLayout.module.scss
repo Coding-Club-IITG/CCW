@@ -1,0 +1,7 @@
+@use "@/styles/mixins" as *;
+
+.page {
+  @include page-container;
+  padding-block: 3rem 2rem;
+  overflow-wrap: anywhere;
+}

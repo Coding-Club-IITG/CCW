@@ -220,6 +220,7 @@ export const AUDIT_CATEGORIES = [
   "calendar",
   "files",
   "recruitment",
+  "interviews",
   "notifications",
   "credits",
   "hackathons",
@@ -552,3 +553,26 @@ export const CONTEST_TIMING = {
   searchDebounceMs: 300,
   listingRefreshMs: 5000,
 } as const;
+
+/* Interviews */
+export const INTERVIEW_STATES = ["draft", "published", "archived"] as const;
+export const INTERVIEW_DECISIONS = ["Pending", "Accepted", "Rejected"] as const;
+export const INTERVIEW_BRANCHES = {
+  BSBE: "Biosciences and Bioengineering (BTech BSBE)",
+  CL: "Chemical Engineering (BTech CL)",
+  CST: "Chemical Science and Technology (BTech CST)",
+  CE: "Civil Engineering (BTech CE)",
+  CSE: "Computer Science and Engineering (BTech CSE)",
+  DSAI: "Data Science and Artificial Intelligence (BTech DSAI)",
+  ECE: "Electronics and Communication Engineering (BTech ECE)",
+  EEE: "Electronics and Electrical Engineering (BTech EEE)",
+  Energy: "Energy Engineering (BTech Energy)",
+  EP: "Engineering Physics (BTech EP)",
+  MnC: "Mathematics and Computing (BTech MnC)",
+  ME: "Mechanical Engineering (BTech ME)",
+  Design: "Design (BDes)",
+  BS: "Biomedical Science and Engineering (BS)",
+} as const;
+
+export const CAMPUS_INTERVIEWS_PATH = "/interviews";
+export const CAMPUS_AUTH_PATH = "/api/campus-auth";

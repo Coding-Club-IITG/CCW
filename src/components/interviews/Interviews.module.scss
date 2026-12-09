@@ -1,0 +1,477 @@
+@use "../../styles/mixins" as *;
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  padding-bottom: 1.35rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+  h1 {
+    @include display-type(clamp(2rem, 4vw, 3.25rem), 0.025em);
+    margin: 0;
+  }
+  .meta {
+    margin-bottom: 0.35rem;
+  }
+}
+
+.meta,
+.sectionHead > span {
+  @include micro-label($text-xs, 0.09em);
+}
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.state {
+  @include badge-neutral;
+}
+.state[data-state="published"] {
+  @include badge-success;
+}
+.state[data-state="draft"] {
+  @include badge-info;
+}
+
+.actions,
+.days {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.actions {
+  margin-block: 0.75rem 0.15rem;
+}
+.heading .actions {
+  margin: 0;
+}
+.button {
+  @include btn-secondary($padding: $btn-md);
+}
+.primary {
+  @include btn-primary;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.8rem;
+}
+.sectionHead h2,
+.panel h2,
+.confirmation h2 {
+  @include section-title($margin: 0);
+}
+.list {
+  list-style: none;
+}
+.list a {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 0.65rem;
+  border-top: 1px solid var(--border);
+  @include focus-ring;
+  > div:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  strong {
+    display: block;
+    color: var(--foreground-strong);
+    font-size: 1.1rem;
+    margin-top: 0.2rem;
+  }
+  &:hover {
+    background: var(--surface-hover);
+  }
+}
+.list li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.workspace,
+.candidateWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(19rem, 1fr);
+  align-items: start;
+  gap: clamp(1.25rem, 3vw, 3rem);
+}
+.candidateWorkspace {
+  grid-template-areas: "schedule details";
+  > .agenda {
+    grid-area: schedule;
+  }
+  > .sidebar {
+    grid-area: details;
+  }
+}
+.agenda,
+.sidebar {
+  min-width: 0;
+}
+.sidebar {
+  border-left: 1px solid var(--border);
+  padding-left: clamp(1rem, 2vw, 2rem);
+}
+.calendar,
+.tool {
+  min-width: 0;
+}
+.panel,
+.confirmation {
+  @include form-panel($padding: 1.2rem);
+  margin-bottom: 1rem;
+}
+.note > :last-child {
+  margin-bottom: 0;
+}
+.confirmation {
+  border-inline-start: 3px solid var(--primary);
+}
+.confirmation p {
+  font-size: 1rem;
+  margin: 0.4rem 0;
+}
+.confirmation strong,
+.deadline small,
+.time {
+  font-family: var(--font-jetbrains-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+.deadline {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+  background: var(--surface);
+  border-left: 2px solid var(--border-input);
+}
+.deadline strong {
+  font-size: 1.05rem;
+  color: var(--foreground-strong);
+}
+.deadline small,
+.confirmation strong {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.tool {
+  border-top: 1px solid var(--border);
+  > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem 0;
+    list-style: none;
+    cursor: pointer;
+    font-weight: 600;
+    @include focus-ring;
+  }
+  > summary::-webkit-details-marker {
+    display: none;
+  }
+  > summary::after {
+    content: "+";
+    color: var(--primary);
+    font-size: 1.1rem;
+  }
+  &[open] > summary::after {
+    content: "−";
+  }
+  form {
+    padding-bottom: 0.9rem;
+  }
+}
+.tool:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.fields,
+.formStack {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0.65rem 0 1rem;
+}
+.fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.full {
+  grid-column: 1/-1;
+}
+.fields label,
+.formStack label,
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+.fields input,
+.fields select,
+.formStack input,
+.formStack select {
+  @include form-control;
+  width: 100%;
+  min-width: 0;
+}
+.formStack select option,
+.fields select option {
+  background: var(--surface);
+  color: var(--foreground);
+}
+.dateField {
+  position: relative;
+}
+.dateField input[type="text"] {
+  padding-right: 2.4rem;
+}
+.picker {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2.2rem;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  &:focus-within {
+    outline: 2px solid var(--focus-ring);
+  }
+  input[type="date"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  input::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+}
+
+.days {
+  padding: 0.25rem 0 1rem;
+}
+.slot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  min-height: 3.3rem;
+  padding: 0.65rem 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--border-input);
+  > strong {
+    flex: 1;
+    min-width: 5rem;
+    font-size: 0.94rem;
+  }
+}
+.slot[data-highlight] {
+  border-inline-start-color: var(--primary);
+  background: var(--accent-bg);
+}
+.time {
+  font-size: 0.82rem;
+  min-width: 10rem;
+  color: var(--foreground-strong);
+}
+.drag {
+  touch-action: none;
+  cursor: grab;
+}
+.evaluation {
+  flex-basis: 100%;
+  font-size: 0.9rem;
+  summary {
+    cursor: pointer;
+    color: var(--primary);
+  }
+  p {
+    margin: 0.65rem 0;
+  }
+}
+.preview {
+  list-style: none;
+  margin: 0.75rem 0;
+  max-height: 14rem;
+  overflow: auto;
+  li {
+    padding: 0.35rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
+@media (max-width: 800px) {
+  .workspace,
+  .candidateWorkspace {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding: 1rem 0 0;
+  }
+}
+@media (max-width: 800px) {
+  .candidateWorkspace {
+    grid-template-areas: "details" "schedule";
+    row-gap: 0;
+    > .sidebar {
+      border: 0;
+      padding: 0;
+    }
+  }
+}
+@media (max-width: 480px) {
+  .slot {
+    gap: 0.4rem;
+  }
+  .slot > strong {
+    min-width: 0;
+  }
+  .time {
+    min-width: 0;
+    flex: 1.4;
+  }
+  .list a {
+    gap: 0.6rem;
+  }
+}
+
+.gridScroll {
+  max-height: min(68vh, 760px);
+  padding: 0.85rem 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--border);
+  @include focus-ring;
+}
+.timeGrid {
+  position: relative;
+  margin-left: 4.8rem;
+  margin-right: 0.4rem;
+  border-left: 1px solid var(--border);
+}
+.tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--border);
+  time {
+    position: absolute;
+    right: calc(100% + 0.65rem);
+    transform: translateY(-50%);
+    white-space: nowrap;
+    @include micro-label($text-xs, 0.02em);
+  }
+}
+.gridSlot {
+  position: absolute;
+  left: 0.5rem;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--border-input);
+  border-left: 3px solid var(--muted);
+  background: var(--surface);
+  &[data-booked] {
+    background: var(--accent-bg);
+    border-left-color: var(--primary);
+  }
+  &[data-selected] {
+    box-shadow: inset 0 0 0 1px var(--primary);
+    border-color: var(--primary);
+  }
+  &[data-preview] {
+    left: 48%;
+    z-index: 2;
+    pointer-events: none;
+    border: 1px dashed var(--primary);
+    background: var(--surface);
+    padding: 0 0.55rem;
+    color: var(--primary);
+  }
+}
+.gridSelect {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 0.6rem;
+  text-align: left;
+  color: var(--foreground-strong);
+  @include focus-ring;
+  strong,
+  .gridTime {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  strong {
+    flex: 1;
+  }
+}
+.gridTime,
+.ghost {
+  font-family: var(--font-jetbrains-mono), monospace;
+  font-size: 0.76rem;
+}
+.check {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-input);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.gridSelect[aria-pressed="true"] .check {
+  color: var(--btn-primary-text);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.gridSlot .drag {
+  height: min(100%, 32px);
+}
+.ghost {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 480px) {
+  .timeGrid {
+    margin-left: 3.6rem;
+  }
+  .tick time {
+    font-size: 10px;
+    right: calc(100% + 0.25rem);
+  }
+  .gridSelect {
+    padding-inline: 0.35rem;
+    gap: 0.35rem;
+  }
+  .gridTime {
+    font-size: 0.65rem;
+  }
+  .gridSlot {
+    gap: 0;
+    left: 0.25rem;
+  }
+}

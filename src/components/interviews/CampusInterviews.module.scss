@@ -1,0 +1,87 @@
+@use "@/styles/mixins" as *;
+
+.header {
+  @include standard-page-header;
+}
+.signIn {
+  @include form-panel;
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  h2 {
+    @include section-title($margin: 0 0 0.4rem);
+  }
+  p {
+    color: var(--foreground-secondary);
+    max-width: 58ch;
+  }
+}
+.icon {
+  color: var(--primary);
+  flex: none;
+}
+.signInAction {
+  @include btn-primary;
+  margin-top: 1rem;
+}
+.group {
+  margin-top: 1.75rem;
+  h2 {
+    @include section-title($margin: 0 0 0.75rem);
+  }
+}
+.rows {
+  @include list-frame;
+  list-style: none;
+  padding: 0;
+}
+.row {
+  @include list-row($padding: 0);
+  a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, auto) auto;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 1rem 1.25rem;
+    color: inherit;
+    @include focus-ring;
+  }
+  h3 {
+    @include card-title;
+    margin: 0;
+  }
+  p {
+    @include micro-label($text-xs);
+    margin-bottom: 0.25rem;
+  }
+}
+.when {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  span {
+    color: var(--muted);
+  }
+}
+.open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--primary);
+  font-size: 0.875rem;
+}
+@media (max-width: 640px) {
+  .row a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.6rem;
+    padding: 1rem;
+  }
+  .when {
+    grid-row: 2;
+  }
+  .open {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}

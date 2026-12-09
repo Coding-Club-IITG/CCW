@@ -69,7 +69,11 @@ function isActiveLink(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
 
-export default function Navbar() {
+export default function Navbar({
+  memberLoginLabel,
+}: {
+  memberLoginLabel?: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -309,6 +313,7 @@ export default function Navbar() {
             </div>
           ) : (
             <LoginPicker
+              label={memberLoginLabel}
               key={pathname}
               navigationKey={params.toString()}
               disabled={isLoggingIn || isPending}

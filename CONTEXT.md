@@ -42,6 +42,7 @@ programming systems, content, administration, and background integrations.
 - `src/app/(public)`: public pages such as blogs, events, projects, team
   information and recruitment
 - `src/app/(protected)`: authenticated internal and administrative pages
+- `src/app/(campus)`: participant-facing features for institute accounts
 - `src/app/api`: API route handlers
 - `src/components`: feature and shared React components
 - `src/lib`: authentication, authorization, integrations, jobs, queues, caching,

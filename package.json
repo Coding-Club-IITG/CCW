@@ -45,7 +45,7 @@
     "mdast-util-from-markdown": "^2.1.0",
     "monaco-editor": "0.58.0",
     "mongodb": "^7.9.1",
-    "mongoose": "^9.12.3",
+    "mongoose": "^9.13.2",
     "next": "^16.4.6",
     "pyodide": "^314.0.8",
     "react": "^19.3.1",

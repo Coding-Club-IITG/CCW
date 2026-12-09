@@ -57,6 +57,12 @@ export default async function AdminPage() {
           icon={<FileCode2 size={18} />}
         />
         <LinkCard
+          href="/admin/interviews"
+          title="Interview Scheduler"
+          description="Plan interview times and manage candidate rosters."
+          icon={<CalendarDays size={18} />}
+        />
+        <LinkCard
           href="/admin/recruitment"
           title="Recruitment"
           description="Configure Coding Week editions, schedules, resources and tasks."

@@ -1,9 +1,5 @@
 import { betterAuth } from "better-auth";
-import {
-  google,
-  microsoft,
-  verifyGoogleIdToken,
-} from "better-auth/social-providers";
+import { google, verifyGoogleIdToken } from "better-auth/social-providers";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { createAuthEndpoint, getOAuthState } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -18,6 +14,11 @@ import {
   guardLoginCallback,
 } from "@/lib/auth/security";
 import { AUTH_COLLECTIONS } from "@/lib/auth/identityStore";
+import {
+  instituteIdentity,
+  instituteProvider,
+  microsoftOptions,
+} from "@/lib/auth/institute";
 import { loginSwitchPlugin } from "@/lib/auth/loginSwitchPlugin";
 import { getMongoClient } from "@/lib/db/mongodb";
 import { CURRENT_TENURE } from "@/lib/constants";
@@ -65,16 +66,6 @@ if (!db) {
   throw new Error("MongoDB connection failed");
 }
 
-const microsoftOptions = {
-  clientId: webEnv.AZURE_CLIENT_ID,
-  clientSecret: webEnv.AZURE_CLIENT_SECRET,
-  tenantId: webEnv.AZURE_TENANT_ID,
-  scope: ["User.Read", "offline_access"],
-  prompt: "select_account" as const,
-  disableImplicitSignUp: true,
-  disableSignUp: true,
-};
-const instituteProvider = microsoft(microsoftOptions);
 const googleOptions =
   webEnv.GOOGLE_CLIENT_ID && webEnv.GOOGLE_CLIENT_SECRET
     ? {
@@ -172,11 +163,11 @@ export const auth = betterAuth({
           const state = await getOAuthState();
           if (state?.purpose || state?.link) authFailure("incorrect_provider");
           const profile = await instituteProvider.getUserInfo(tokens);
-          if (!profile?.user || profile.data.tid !== webEnv.AZURE_TENANT_ID)
-            authFailure("incorrect_provider");
+          const identity = instituteIdentity(profile);
+          if (!profile || !identity) authFailure("incorrect_provider");
           const email = await validateLoginIdentity("microsoft", {
             ...profile.user,
-            id: providerSubject(profile.data),
+            id: identity.subject,
           });
           return { ...profile, user: { ...profile.user, email } };
         }),

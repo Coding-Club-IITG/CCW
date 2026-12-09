@@ -31,11 +31,8 @@ it("preserves the development picker's real sessions without granting production
     emailVerified: true,
   });
   const { auth } = await import("@/lib/auth/server");
-  expect(
-    await mongoose.connection
-      .db!.listCollections({ name: "account" })
-      .toArray(),
-  ).toEqual([]);
+  const accounts = mongoose.connection.db!.collection("account");
+  expect(await accounts.countDocuments()).toBe(0);
   const response = await auth.handler(
     new Request("http://127.0.0.1:3000/api/auth/dev/sign-in", {
       method: "POST",
@@ -55,6 +52,7 @@ it("preserves the development picker's real sessions without granting production
     headers: new Headers({ cookie }),
   });
   expect(session?.user.id).toBe(user.id);
+  expect(await accounts.countDocuments()).toBe(0);
   expect(session?.session.authProvider).toBe("development");
   const { recentInstituteSession } = await import("@/lib/auth/loginSwitch");
   expect(recentInstituteSession(session!.session)).toBe(false);

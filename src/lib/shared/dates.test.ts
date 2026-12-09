@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatNumericDate,
+  parseDayFirstDateTime,
   formatDateInput,
   formatDateTimeInput,
   parseDateTimeInput,
@@ -51,5 +53,27 @@ describe("IST schedule fields", () => {
       "2026-10-03T12:60",
     ])
       expect(parseDateTimeInput(value)).toBeNull();
+  });
+});
+
+describe("day-first interview dates", () => {
+  it("keeps the day and month in their entered order at IST midnight", () => {
+    expect(parseDayFirstDateTime("03/04/2027", "00:00")?.toISOString()).toBe(
+      "2027-04-02T18:30:00.000Z",
+    );
+    expect(formatNumericDate("2027-04-02T18:30:00Z")).toBe("03/04/2027");
+    expect(parseDayFirstDateTime("29/02/2028", "13:30")?.toISOString()).toBe(
+      "2028-02-29T08:00:00.000Z",
+    );
+  });
+  it("rejects impossible dates and incomplete entries", () => {
+    for (const value of [
+      "29/02/2027",
+      "31/04/2027",
+      "12/31/2027",
+      "1/2/26",
+      "",
+    ])
+      expect(parseDayFirstDateTime(value, "09:00")).toBeNull();
   });
 });
