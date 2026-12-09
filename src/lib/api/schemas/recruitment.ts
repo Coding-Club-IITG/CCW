@@ -67,7 +67,7 @@ export const recruitmentUploadSchema = recruitmentDocumentSlotSchema.extend({
   file: recruitmentPdfSchema,
 });
 
-export const recruitmentDocumentQuerySchema = z.strictObject({
+export const recruitmentDocumentQuerySchema = z.object({
   download: z.enum(["1"]).optional(),
 });
 

@@ -286,10 +286,11 @@ describe("recruitment editions and public PDF boundary", () => {
     });
     const id = uploaded.modules[0].resources.document!._id;
     getSession.mockResolvedValue(null);
-    const response = await requestPdf(id, {
-      "Sec-Fetch-Dest": "document",
-      "Sec-Fetch-Mode": "navigate",
-    });
+    const response = await requestPdf(
+      id,
+      { "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate" },
+      "?fbclid=shared-link",
+    );
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Content-Disposition")).toMatch(/^inline;/);
@@ -297,9 +298,12 @@ describe("recruitment editions and public PDF boundary", () => {
     const uppercase = await requestPdf(id.toUpperCase());
     expect(uppercase.status).toBe(200);
     expect(Buffer.from(await uppercase.arrayBuffer())).toEqual(pdf);
-    const download = await requestPdf(id, undefined, "?download=1");
+    const download = await requestPdf(id, undefined, "?download=1&igsh=share");
     expect(download.headers.get("Content-Disposition")).toMatch(/^attachment;/);
     await download.arrayBuffer();
+    expect(
+      (await requestPdf(id, undefined, "?download=0&fbclid=share")).status,
+    ).toBe(400);
     const part = await requestPdf(id, { Range: "bytes=0-4" });
     expect(part.status).toBe(206);
     expect(await part.text()).toBe("%PDF-");
