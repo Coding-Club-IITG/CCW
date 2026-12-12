@@ -32,7 +32,7 @@ export function timeBasedScore(points: number, elapsedMs: number, limitMs: numbe
 
 export function scoreMcqAnswer(input: {
   mode: PulseScoringMode;
-  content: Pick<McqContent, "correctOptions" | "poll" | "points">;
+  content: Pick<McqContent, "correctOptions" | "poll" | "points" | "scoringMode">;
   selected: readonly number[];
   /** Time since the question opened. Used by `time_based` only. */
   elapsedMs?: number;
@@ -41,6 +41,7 @@ export function scoreMcqAnswer(input: {
 }): number {
   const { mode, content, selected } = input;
   if (!isCorrectAnswer(content, selected)) return 0;
-  if (mode === "time_based") return timeBasedScore(content.points, input.elapsedMs ?? 0, input.limitMs ?? 0);
+  const effectiveMode = content.scoringMode ?? mode;
+  if (effectiveMode === "time_based") return timeBasedScore(content.points, input.elapsedMs ?? 0, input.limitMs ?? 0);
   return content.points;
 }

@@ -27,15 +27,17 @@ function fields(input: unknown) {
 }
 
 describe("slide schemas", () => {
-  it("accepts info and MCQ slides", () => {
-    for (const slide of [info(), mcq()]) expect(pulseSlideSchema.safeParse(slide).success).toBe(true);
+  it("accepts info, MCQ, and Q&A slides", () => {
+    const qa = { slideId: "s3", order: 2, type: "qa", content: { anonymous: true, publicQuestions: true, allowUpvotes: true } };
+    for (const slide of [info(), mcq(), qa]) expect(pulseSlideSchema.safeParse(slide).success).toBe(true);
+    expect(hasUnsupportedSlides([info(), mcq(), qa])).toBe(false);
+    expect(hasUnsupportedSlides([info(), { slideId: "s4", order: 3, type: "video", content: {} }])).toBe(true);
   });
 
-  it("rejects Q&A slides, which are out of scope", () => {
-    const qa = { slideId: "s3", order: 2, type: "qa", content: { anonymous: true, publicQuestions: true, allowUpvotes: true } };
-    expect(pulseSlideSchema.safeParse(qa).success).toBe(false);
-    expect(hasUnsupportedSlides([info(), qa])).toBe(true);
-    expect(hasUnsupportedSlides([info(), mcq()])).toBe(false);
+  it("validates info and MCQ markdown against the safe-markdown policy", () => {
+    expect(pulseSlideSchema.safeParse(info({ markdown: "[bad](javascript:alert(1))" })).success).toBe(false);
+    expect(pulseSlideSchema.safeParse(info({ markdown: "![bad](data:text/html,hi)" })).success).toBe(false);
+    expect(pulseSlideSchema.safeParse(mcq({ text: "[bad](file:///etc/passwd)" })).success).toBe(false);
   });
 
   it("rejects unknown types, extra fields and blank content", () => {
@@ -59,9 +61,10 @@ describe("slide schemas", () => {
     expect(ok({ points: 1.5 })).toBe(false);
   });
 
-  it("makes polls answerless", () => {
+  it("makes polls answerless and forbids scoring overrides on polls", () => {
     expect(pulseSlideSchema.safeParse(mcq({ poll: true, correctOptions: [] })).success).toBe(true);
     expect(pulseSlideSchema.safeParse(mcq({ poll: true })).success).toBe(false);
+    expect(pulseSlideSchema.safeParse(mcq({ poll: true, correctOptions: [], scoringMode: "time_based" })).success).toBe(false);
   });
 });
 
@@ -184,6 +187,18 @@ describe("scoring settings", () => {
     expect(fields(deck({ delivery, settings: noOverall }))).toHaveProperty(["settings.scoring.mode"]);
   });
 
+  it("supports per-slide scoring overrides", () => {
+    // Slide overrides to `full` inside a `time_based` quiz: no per-question timer required.
+    expect(fields(withScoring("time_based", { slides: [info(), mcq({ scoringMode: "full" })] }))).toEqual({});
+    // Slide overrides to `time_based` inside a `full` quiz: requires a timer under host-paced mode.
+    expect(fields(withScoring("full", { slides: [info(), mcq({ scoringMode: "time_based" })] }))).toHaveProperty(["slides.1.content.timerSeconds"]);
+    expect(fields(withScoring("full", { slides: [info(), timed({ scoringMode: "time_based" })] }))).toEqual({});
+    // Slide overrides to `time_based` with perQuestionEnabled off -> flags scoringMode.
+    const { settings, ...rest } = defaultPulseConfig();
+    const noPerQ = { ...settings, timer: { ...settings.timer, perQuestionEnabled: false } };
+    expect(fields(deck({ ...rest, settings: noPerQ, slides: [mcq({ scoringMode: "time_based" })] }))).toHaveProperty(["slides.0.content.scoringMode"]);
+  });
+
   it("full scoring needs no timers at all", () => {
     const { settings, ...rest } = defaultPulseConfig();
     const off = { ...settings, timer: { ...settings.timer, perQuestionEnabled: false, overallEnabled: false } };
@@ -202,9 +217,11 @@ describe("stored slides", () => {
     const stored = [
       { slideId: "s1", order: 0, type: "info", content: { markdown: "# Welcome to the Quiz" } },
       { slideId: "s2", order: 1, type: "mcq", content: { text: "What is 2 + 2?", options: ["2", "3", "4", "5"], correctOptions: [2], multipleAnswers: false, poll: false, points: 100 } },
+      { slideId: "s3", order: 2, type: "qa", content: { anonymous: true, publicQuestions: true, allowUpvotes: true } },
     ];
     const slides = readStoredSlides(stored);
     expect(slides[1]).toEqual({ ...stored[1], content: { ...stored[1].content, timerSeconds: null } });
+    expect(slides[2]).toEqual(stored[2]);
     expect(fields({ slides, ...defaultPulseConfig() })).toEqual({});
   });
 
@@ -212,9 +229,11 @@ describe("stored slides", () => {
     const slides = readStoredSlides([
       { slideId: "b", order: 5, type: "mcq", content: {} },
       { slideId: "a", order: 1, type: "info" },
+      { slideId: "c", order: 9, type: "qa", content: {} },
     ]);
-    expect(slides.map((s) => [s.slideId, s.order])).toEqual([["a", 0], ["b", 1]]);
+    expect(slides.map((s) => [s.slideId, s.order])).toEqual([["a", 0], ["b", 1], ["c", 2]]);
     expect(slides[0]).toMatchObject({ content: { markdown: "" } });
+    expect(slides[2]).toMatchObject({ type: "qa", content: { anonymous: true, publicQuestions: true, allowUpvotes: true } });
     expect(readStoredSlides(null)).toEqual([]);
   });
 });

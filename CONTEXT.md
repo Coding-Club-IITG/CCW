@@ -178,13 +178,15 @@ behavior is unchanged.
 
 Phase 2 adds the host deck editor at `/pulse/host/[quizId]/edit`, linked from the
 host quiz page. Admin screens stay under `/admin/pulse`. The editor is for the quiz's
-owner and co-hosts and supports Info and MCQ slides only; Q&A slides, guests, the
-participant screen, autosave, revision history and Redis (including for the editor
-lock) are out of scope. Slides stay in `PulseQuiz.slides` as
+owner and co-hosts and supports Info, MCQ, and Q&A slides; guests, the participant
+screen, autosave, revision history and Redis (including for the editor lock) remain
+out of scope for Phase 2. Slides stay in `PulseQuiz.slides` as
 `{ slideId, order, type, content }`. One set of Zod schemas (`deckSchemas.ts`) is
-shared by the server and the editor, and slide edits are pure functions in `deck.ts`.
-A stored deck with a slide type the editor doesn't support is refused (`CONFLICT`)
-rather than rewritten.
+shared by the server and the editor, and slide edits are pure functions in `deck.ts`
+(including non-destructive slide-type switching backed by `deckEditorStore.ts`).
+Slide Markdown validation and rendering share the safe-Markdown policy in
+`markdownPolicy.ts`. A stored deck with a slide type the editor doesn't support is
+refused (`CONFLICT`) rather than rewritten.
 
 Routes: `GET`/`PUT /api/pulse/host/[quizId]/deck` and `POST`/`DELETE
 /api/pulse/host/[quizId]/lock`. The deck and configuration are editable only while

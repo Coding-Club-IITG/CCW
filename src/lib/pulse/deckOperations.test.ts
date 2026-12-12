@@ -87,6 +87,13 @@ describe("Phase 2.3 explicit slide-operation saves (mocked database)", () => {
     expect(data.slides.slice(0, 2)).toEqual([info, mcq]);
   });
 
+  it("creates Q&A slides with defaults via operations", async () => {
+    const response = await command([{ operation: "create", slide: { type: "qa", content: { anonymous: false, publicQuestions: true, allowUpvotes: false } } }]);
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data.slides[2]).toMatchObject({ type: "qa", order: 2, content: { anonymous: false, publicQuestions: true, allowUpvotes: false } });
+  });
+
   it("updates Info content and duplicates it under a fresh ID", async () => {
     const response = await command([{ operation: "update", slideId: "info", content: { markdown: "Changed" } }, { operation: "duplicate", slideId: "info" }]);
     const { data } = await response.json();
@@ -103,7 +110,7 @@ describe("Phase 2.3 explicit slide-operation saves (mocked database)", () => {
   });
 
   it.each([
-    [{ operation: "create", slide: { type: "qa", content: {} } }],
+    [{ operation: "create", slide: { type: "video", content: {} } }],
     [{ operation: "create", slide: { type: "info", slideId: "forged", content: { markdown: "X" } } }],
     [{ operation: "create", slide: { type: "info", content: { markdown: "" } } }],
     [{ operation: "create", slide: { type: "info", content: { markdown: "X" } }, atIndex: 99 }],
@@ -211,7 +218,7 @@ describe("Phase 2.3 explicit slide-operation saves (mocked database)", () => {
   });
 
   it("refuses stored unsupported slides rather than rewriting them", async () => {
-    quiz.slides = [{ slideId: "legacy", order: 0, type: "qa", content: {} }] as never;
+    quiz.slides = [{ slideId: "legacy", order: 0, type: "video", content: {} }] as never;
     expect((await command([{ operation: "delete", slideId: "legacy" }])).status).toBe(409);
     expect(write).not.toHaveBeenCalled();
   });
@@ -251,7 +258,7 @@ describe("Phase 2.3 explicit slide-operation saves (mocked database)", () => {
     if (kind === "missing") delete (quiz as Partial<typeof quiz>).editorLock;
     for (const operations of [
       [{ operation: "delete", slideId: "info" }],
-      [{ operation: "create", slide: { type: "qa", content: {} } }],
+      [{ operation: "create", slide: { type: "video", content: {} } }],
       [{ operation: "update", slideId: "mcq", content: { ...mcq.content, correctOptions: [99] } }],
     ]) {
       const response = await command(operations, { deckVersion: 99 });
