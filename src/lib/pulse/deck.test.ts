@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addMcqOption,
   addSlide,
+  changeSlideType,
   defaultSlideContent,
   deleteSlide,
   duplicateSlide,
@@ -30,15 +31,16 @@ const ids = (slides: readonly PulseSlide[]) => slides.map((s) => s.slideId);
 let counter = 0;
 const seq = () => `id-${++counter}`;
 
-function deckOf(...types: ("info" | "mcq")[]): PulseSlide[] {
+function deckOf(...types: ("info" | "mcq" | "qa")[]): PulseSlide[] {
   return freeze(types.reduce<PulseSlide[]>((slides, type) => ok(addSlide(slides, type, undefined, seq)).slides, []));
 }
 
 describe("addSlide", () => {
   it("creates empty slides of each type with normalized order", () => {
-    const slides = deckOf("info", "mcq", "mcq");
-    expect(slides.map((s) => [s.type, s.order])).toEqual([["info", 0], ["mcq", 1], ["mcq", 2]]);
+    const slides = deckOf("info", "mcq", "qa");
+    expect(slides.map((s) => [s.type, s.order])).toEqual([["info", 0], ["mcq", 1], ["qa", 2]]);
     expect(slides[1].content).toEqual(defaultSlideContent("mcq"));
+    expect(slides[2].content).toEqual(defaultSlideContent("qa"));
   });
 
   it("inserts at the first, middle and last positions", () => {
@@ -207,6 +209,28 @@ describe("MCQ option helpers", () => {
   it("rejects non-MCQ slides", () => {
     const base = deckOf("info");
     expect(addMcqOption(base, base[0].slideId)).toMatchObject({ ok: false, error: { code: "WRONG_SLIDE_TYPE" } });
+  });
+});
+
+describe("changeSlideType", () => {
+  it("carries over text between info and mcq and restores prior content when provided", () => {
+    const init = deckOf("info");
+    const slideId = init[0].slideId;
+    const base = ok(updateSlide(init, slideId, { markdown: "Intro prompt" })).slides;
+    const toMcq = ok(changeSlideType(base, slideId, "mcq")).slides;
+    expect(toMcq[0]).toMatchObject({ slideId, type: "mcq", content: { text: "Intro prompt", options: ["", ""] } });
+
+    const backToInfo = ok(changeSlideType(toMcq, slideId, "info", { restoredContent: { markdown: "Original" } })).slides;
+    expect(backToInfo[0]).toMatchObject({ slideId, type: "info", content: { markdown: "Original" } });
+
+    const toQa = ok(changeSlideType(backToInfo, slideId, "qa")).slides;
+    expect(toQa[0]).toMatchObject({ slideId, type: "qa", content: defaultSlideContent("qa") });
+  });
+
+  it("rejects unknown IDs and invalid slide types", () => {
+    const base = deckOf("info");
+    expect(changeSlideType(base, "nope", "mcq")).toMatchObject({ ok: false, error: { code: "SLIDE_NOT_FOUND" } });
+    expect(changeSlideType(base, base[0].slideId, "video" as never)).toMatchObject({ ok: false, error: { code: "INVALID_SLIDE_TYPE" } });
   });
 });
 

@@ -16,21 +16,75 @@
   text-align: center;
 }
 
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .title {
   @include micro-label($text-xs, 0.09em);
   margin: 0;
+}
+
+.typeControl {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  label {
+    @include micro-label($text-xs, 0.09em);
+  }
+
+  select {
+    @include form-control;
+    width: auto;
+    min-width: 8rem;
+  }
 }
 
 .field {
   @include form-field(0);
 
   textarea,
-  input {
+  input,
+  select {
     @include form-control;
   }
 
   textarea {
     resize: vertical;
+  }
+}
+
+.previewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.previewLabel {
+  @include micro-label($text-xs, 0.09em);
+  margin: 0;
+}
+
+.previewBox {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 1rem 1.25rem;
+  min-height: 6rem;
+}
+
+.inlineRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  input {
+    flex: 1;
+    min-width: 0;
   }
 }
 

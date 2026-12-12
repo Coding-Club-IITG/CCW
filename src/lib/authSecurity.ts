@@ -169,6 +169,7 @@ export const authDatabaseHooks: NonNullable<
           logger.warn("Pulse sign-in linking failed", {
             operation: "pulse_host_link",
             errorName: error instanceof Error ? error.name : "UnknownError",
+            errorMessage: error instanceof Error ? error.message : String(error),
           });
         }
       },

@@ -20,7 +20,7 @@ export const PULSE_DELIVERY_MODES = [
   "participant-paced",
 ] as const;
 export const PULSE_NAVIGATION_MODES = ["sequential", "free"] as const;
-export const PULSE_SLIDE_TYPES = ["info", "mcq"] as const;
+export const PULSE_SLIDE_TYPES = ["info", "mcq", "qa"] as const;
 export type PulseSlideType = (typeof PULSE_SLIDE_TYPES)[number];
 export const PULSE_DISPLAY_MODES = ["full-prompt", "answer-controller"] as const;
 

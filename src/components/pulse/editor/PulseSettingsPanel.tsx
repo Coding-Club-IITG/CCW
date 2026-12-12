@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import {
   PULSE_DECK_LIMITS,
   PULSE_DELIVERY_MODES,
+  PULSE_SCORING_MODES,
+  type PulseScoringMode,
 } from "@/lib/pulse/constants";
 import type { PulseDelivery, PulseRegistration, PulseSettings, PulseSlide } from "@/lib/pulse/deckSchemas";
 
@@ -24,6 +26,10 @@ interface PulseSettingsPanelProps {
 const MODE_LABELS: Record<(typeof PULSE_DELIVERY_MODES)[number], string> = {
   "host-paced": "Host-paced",
   "participant-paced": "Participant-paced",
+};
+const SCORING_MODE_LABELS: Record<PulseScoringMode, string> = {
+  full: "Full points (100% for a correct answer)",
+  time_based: "Time-based (100% down to 50% at deadline)",
 };
 
 // The design-doc rules behind each option that a delivery mode rules out.
@@ -63,7 +69,7 @@ function Check({ label, checked, disabled, hint, errors, name, onChange }: {
 
 export default function PulseSettingsPanel({ delivery, registration, settings, slides, readOnly, errors, onChange }: PulseSettingsPanelProps) {
   const hostPaced = delivery.mode === "host-paced";
-  const { timer, reveal, randomization, leaderboard } = settings;
+  const { timer, scoring, reveal, randomization, leaderboard } = settings;
   const setDelivery = (patch: Partial<PulseDelivery>) => onChange({ delivery: { ...delivery, ...patch } });
   const setRegistration = (patch: Partial<PulseRegistration>) => onChange({ registration: { ...registration, ...patch } });
   const setSettings = <K extends keyof PulseSettings>(section: K, patch: Partial<PulseSettings[K]>) =>
@@ -126,6 +132,21 @@ export default function PulseSettingsPanel({ delivery, registration, settings, s
           errors={errors} name="settings.timer.perQuestionEnabled"
           hint={hostPaced ? undefined : PER_QUESTION_TIMER_RULE}
           onChange={(perQuestionEnabled) => setSettings("timer", { perQuestionEnabled })} />
+      </fieldset>
+
+      <fieldset className={styles.section} disabled={readOnly}>
+        <legend>Scoring</legend>
+        <Field label="Default scoring mode" htmlFor="scoring-mode" errors={errors} name="settings.scoring.mode"
+          hint={scoring.mode === "time_based"
+            ? (hostPaced
+              ? "Time-based scoring requires per-question timers on every scored MCQ unless overridden on a slide."
+              : "Time-based scoring measures against the shared overall timer in participant-paced mode.")
+            : "Individual MCQ slides can override this mode when needed."}>
+          <select id="scoring-mode" value={scoring.mode}
+            onChange={(event) => setSettings("scoring", { mode: event.target.value as PulseScoringMode })}>
+            {PULSE_SCORING_MODES.map((mode) => <option key={mode} value={mode}>{SCORING_MODE_LABELS[mode]}</option>)}
+          </select>
+        </Field>
       </fieldset>
 
       <fieldset className={styles.section} disabled={readOnly}>
