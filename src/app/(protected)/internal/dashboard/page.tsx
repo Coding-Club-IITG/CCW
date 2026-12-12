@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import {
   CalendarDays,
+  Orbit,
   Code2,
   FileText,
   Flame,
@@ -20,6 +21,7 @@ import { isHead } from "@/lib/access/roles";
 import { getDisplayName } from "@/lib/users/identity";
 
 import BlogPost from "@/models/BlogPost";
+import WebringRequest from "@/models/WebringRequest";
 
 import LinkCard from "@/components/shared/LinkCard";
 import AnnouncementBanner from "@/components/shared/AnnouncementBanner";
@@ -44,12 +46,15 @@ export default async function DashboardPage() {
       ]
     : [{ "authors.userId": String(user.id) }];
 
-  const myBlogs = await BlogPost.find({ $or: authorQuery })
-    .select(
-      "title slug excerpt status updatedAt pendingRevision.submittedAt pendingRevision.updatedAt",
-    )
-    .sort({ updatedAt: -1 })
-    .lean();
+  const [submitted, myBlogs] = await Promise.all([
+    WebringRequest.exists({ ownerId: user.id }),
+    BlogPost.find({ $or: authorQuery })
+      .select(
+        "title slug excerpt status updatedAt pendingRevision.submittedAt pendingRevision.updatedAt",
+      )
+      .sort({ updatedAt: -1 })
+      .lean(),
+  ]);
 
   return (
     <div>
@@ -115,6 +120,12 @@ export default async function DashboardPage() {
           title="Hackathon Finder"
           description="Find active hackathons and build your team."
           icon={<UsersRound size={18} />}
+        />
+        <LinkCard
+          href="/internal/webring"
+          title={submitted ? "Webring" : "Join Webring"}
+          description="Connect your personal website to club webring."
+          icon={<Orbit size={18} />}
         />
       </div>
 

@@ -13,6 +13,7 @@ import { sendHackathonDeadlineReminders } from "@/lib/jobs/hackathonReminder";
 import { cleanupOrphanedImages } from "@/lib/jobs/imageCleanup";
 import { sendPOTDReminders } from "@/lib/jobs/potdReminder";
 import { syncPOTDSubmissions } from "@/lib/jobs/potdSubmissions";
+import { checkWebring } from "@/lib/jobs/webring";
 import {
   AGENDA_JOB_SCHEDULES,
   AGENDA_SCHEDULE_OPTIONS,
@@ -114,6 +115,10 @@ async function run() {
 
   agenda.define("calendar-reminders", async () => {
     await sendCalendarReminders();
+  });
+
+  agenda.define("check-webring", async () => {
+    await checkWebring();
   });
 
   // Start agenda

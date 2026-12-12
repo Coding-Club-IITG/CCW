@@ -17,6 +17,7 @@ const EXPLORE = [
   { href: "/events", label: "Events" },
   { href: "/projects", label: "Projects" },
   { href: "/team", label: "Team" },
+  { href: "/webring", label: "Webring" },
   { href: "/recruitment", label: "Recruitment" },
 ];
 

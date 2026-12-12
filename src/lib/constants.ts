@@ -14,6 +14,7 @@ export const PUBLIC_ANALYTICS_PAGES = [
   "/events",
   "/projects",
   "/team",
+  "/webring",
   "/recruitment",
   "/privacy",
 ] as const;
@@ -213,6 +214,7 @@ export const MAX_RECRUITMENT_PDF_BYTES = 20 * 1024 * 1024;
 /* Audit */
 
 export const AUDIT_CATEGORIES = [
+  "webring",
   "users",
   "blog",
   "projects",
@@ -345,6 +347,7 @@ export type HackathonRequestStatus =
   (typeof HACKATHON_REQUEST_STATUSES)[number];
 
 export const NOTIFICATION_TYPES = [
+  "webring_outage",
   "team_invite",
   "join_request",
   "request_accepted",
@@ -576,3 +579,31 @@ export const INTERVIEW_BRANCHES = {
 
 export const CAMPUS_INTERVIEWS_PATH = "/interviews";
 export const CAMPUS_AUTH_PATH = "/api/campus-auth";
+
+/* Webring */
+export const WEBRING_HANDLE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+export const WEBRING_OUTCOMES = [
+  "pending",
+  "approved",
+  "rejected",
+  "cancelled",
+  "left",
+] as const;
+export const WEBRING_CHECKS = [
+  "reachable",
+  "blocked",
+  "http",
+  "timeout",
+  "network",
+  "unsafe",
+  "error",
+] as const;
+export type WebringCheck = (typeof WEBRING_CHECKS)[number];
+export const WEBRING_FAILURE_LIMIT = 3;
+export const WEBRING_STATUS = {
+  reachable: ["✓", "Reachable"],
+  review: ["!", "Needs review"],
+  unreachable: ["×", "Unreachable"],
+  unchecked: ["○", "Unchecked"],
+} as const;
+export type WebringStatus = keyof typeof WEBRING_STATUS;

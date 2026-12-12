@@ -1,0 +1,104 @@
+@use "@/styles/mixins" as *;
+
+.header {
+  @include standard-page-header;
+  a {
+    color: var(--primary);
+    @include focus-ring;
+  }
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.5rem;
+  @media (max-width: 880px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.panel {
+  @include form-panel(clamp(1rem, 2.5vw, 1.5rem));
+  margin-bottom: 1.5rem;
+  overflow-wrap: anywhere;
+  h2 {
+    @include section-title;
+    code {
+      @include metadata($text-md, var(--foreground-strong));
+      text-transform: none;
+    }
+    color: var(--foreground-strong);
+  }
+  p {
+    margin-bottom: 1rem;
+  }
+  a {
+    color: var(--primary);
+    @include focus-ring;
+  }
+  small {
+    @include metadata($text-xs, var(--foreground-secondary));
+  }
+  input:not([type="checkbox"]),
+  textarea {
+    @include form-control;
+    width: 100%;
+    min-height: 40px;
+    margin-block: 6px 12px;
+  }
+  textarea {
+    resize: vertical;
+  }
+  label {
+    display: block;
+  }
+}
+.actions {
+  @include meta-row;
+  margin-block: 12px;
+}
+.links {
+  list-style: none;
+  margin-top: 12px;
+  li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-block: 12px;
+    border-top: 1px solid var(--border-light);
+  }
+  code {
+    display: block;
+    @include metadata($text-sm, var(--foreground));
+  }
+  button {
+    flex-shrink: 0;
+  }
+}
+.history {
+  margin-block: 24px;
+  h2 {
+    @include section-title;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 1fr 1fr 2fr;
+    gap: 6px 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+    overflow-wrap: anywhere;
+    @media (max-width: 700px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  time {
+    @include metadata($text-xs, var(--foreground-secondary));
+  }
+  p {
+    grid-column: 1/-1;
+    white-space: pre-wrap;
+  }
+  strong {
+    text-transform: capitalize;
+  }
+}

@@ -1,0 +1,25 @@
+@use "@/styles/mixins" as *;
+
+.status {
+  @include meta-row(6px);
+  @include metadata($text-xs, var(--foreground-secondary));
+  b {
+    font-size: 16px;
+    line-height: 1.1;
+  }
+  time {
+    margin-left: 4px;
+  }
+}
+.reachable {
+  color: var(--primary);
+}
+.unreachable {
+  color: var(--danger);
+}
+.review {
+  color: var(--brand-ember);
+}
+.unchecked {
+  color: var(--muted);
+}

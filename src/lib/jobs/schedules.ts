@@ -10,6 +10,7 @@ export const NIGHTLY_CF_PROBLEM_SCHEDULE = {
 } as const;
 
 export const AGENDA_JOB_SCHEDULES = [
+  { interval: "0 0 4 * * *", name: "check-webring" },
   { interval: "6 hours", name: "sync-cf-ratings" },
   { interval: "6 hours", name: "sync-ac-ratings" },
   { interval: "0 5 2 * * *", name: "sync-potd-submissions" },

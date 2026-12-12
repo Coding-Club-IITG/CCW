@@ -1,0 +1,427 @@
+@use "@/styles/mixins" as *;
+
+.container {
+  padding-block: 24px 64px;
+}
+.stage {
+  outline: none;
+}
+.dial {
+  position: relative;
+  aspect-ratio: 1;
+  width: min(
+    100% - 2rem,
+    clamp(288px, (100svh - #{$nav-height}) / 0.95, 1120px)
+  );
+  margin: auto;
+  scroll-margin-bottom: 16px;
+  isolation: isolate;
+  container-type: inline-size;
+  &::before,
+  &::after {
+    position: absolute;
+    content: "";
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  &:not(:has(.ticks))::before {
+    inset: 0;
+    background: repeating-conic-gradient(
+      var(--prism-line-strong) 0deg 0.28deg,
+      transparent 0.28deg 3deg
+    );
+    mask: radial-gradient(
+      circle,
+      transparent 65%,
+      var(--prism-ground) 65% 67%,
+      transparent 67%
+    );
+  }
+  &::after {
+    inset: 18%;
+    border: 1px solid var(--prism-line);
+  }
+}
+.rim {
+  overflow: clip;
+  position: absolute;
+  inset: 0;
+  --spectrum: conic-gradient(
+    var(--brand-red),
+    var(--brand-ember),
+    var(--brand-lime),
+    var(--brand-sky),
+    var(--brand-violet),
+    var(--brand-red)
+  );
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--spectrum);
+    mask: radial-gradient(
+      circle,
+      transparent 57.5%,
+      var(--prism-ground) 58%,
+      transparent 58.6%
+    );
+  }
+  &::before {
+    opacity: 0.28;
+    mask: radial-gradient(
+      circle,
+      transparent 37%,
+      var(--prism-ground) 58%,
+      transparent 70%
+    );
+  }
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    canvas {
+      animation: orbit 30s linear infinite paused;
+    }
+    canvas + canvas {
+      animation-direction: reverse;
+      animation-duration: 42s;
+    }
+    &::before {
+      animation: pulse 5s ease-in-out infinite alternate paused;
+    }
+    &[data-visible="true"] {
+      canvas,
+      &::before {
+        animation-play-state: running;
+      }
+    }
+  }
+}
+@keyframes orbit {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes pulse {
+  from {
+    opacity: 0.16;
+    transform: scale(0.975);
+  }
+  to {
+    opacity: 0.38;
+    transform: scale(1.015);
+  }
+}
+.pointer {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  transform: rotate(var(--angle)) translateY(-34.25cqw);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border-radius: 50%;
+  transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.2, 1);
+  &::before {
+    content: "";
+    width: max(13px, 3cqw);
+    aspect-ratio: 6 / 7;
+    background: var(--prism-ink);
+    clip-path: polygon(50% 0%, 100% 100%, 50% 76%, 0% 100%);
+  }
+  &[data-draggable="true"] {
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    &:hover::before,
+    &[data-dragging="true"]::before {
+      background: var(--primary);
+    }
+  }
+  &[data-dragging="true"] {
+    cursor: grabbing;
+    transition: none;
+  }
+}
+.stop {
+  position: absolute;
+  z-index: 2;
+  top: calc(50% - 41% * cos(var(--angle)));
+  left: calc(50% + 41% * sin(var(--angle)));
+  transform: translate(-50%, -50%);
+  width: clamp(26px, 6%, 42px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--prism-ground);
+  border: 1px solid var(--prism-ink);
+  @include metadata(clamp(10px, 2.6cqw, 14px), var(--prism-ink));
+  @include focus-ring;
+  &[aria-pressed="true"],
+  &:hover,
+  &:focus-visible {
+    background: var(--prism-ink);
+    color: var(--prism-ground);
+    box-shadow: 0 0 0 3px var(--prism-ground);
+  }
+}
+
+.ticks {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  cursor: crosshair;
+  @include focus-ring;
+  &::before {
+    position: absolute;
+    content: "";
+    inset: 0;
+    background: repeating-conic-gradient(
+      from calc(var(--pitch) * -0.1),
+      var(--prism-ink-soft) 0 calc(var(--pitch) * 0.2),
+      transparent calc(var(--pitch) * 0.2) var(--pitch)
+    );
+    mask: radial-gradient(
+      circle,
+      transparent 64%,
+      var(--prism-ground) 64.2% 66.8%,
+      transparent 67%
+    );
+  }
+}
+.dial:has(.ticks) .pointer::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6.75cqw);
+  translate: 0 -50%;
+  width: 3cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--prism-ink);
+  box-shadow: 0 0 0 3px var(--prism-ground);
+}
+
+.hub {
+  position: absolute;
+  inset: 20% 19%;
+  display: grid;
+  align-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: center;
+  h2 {
+    color: var(--foreground-strong);
+    font-size: clamp(20px, 7cqw, 42px);
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    max-width: 54cqw;
+    margin: 2.5cqw auto 1.5cqw;
+  }
+  > h2 {
+    font-size: 5cqw;
+    -webkit-line-clamp: 4;
+  }
+}
+.meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.position {
+  @include micro-label(clamp(9px, 2.1cqw, 11px), 0.1em);
+}
+.handle {
+  @include metadata(clamp(11px, 2.4cqw, 15px), var(--primary));
+  max-width: 44cqw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.url {
+  @include metadata(clamp(10px, 2.5cqw, 14px), var(--foreground));
+  max-width: 53cqw;
+  margin: 0 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.actions {
+  display: flex;
+  gap: 1.5cqw;
+  justify-content: center;
+  margin-top: 3cqw;
+}
+.open {
+  @include btn-primary;
+}
+.actions .profile,
+.open {
+  min-height: clamp(32px, 8cqw, 44px);
+  padding: 1cqw 2cqw;
+  font-size: clamp(9px, 2.1cqw, 11px);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+@container (max-width:420px) {
+  .open svg {
+    display: none;
+  }
+  .position + .handle {
+    display: none;
+  }
+  .hub h2 {
+    font-size: 6.2cqw;
+  }
+  .url {
+    margin-top: 1cqw;
+  }
+  .actions {
+    margin-top: 2cqw;
+  }
+}
+@container (max-width:340px) {
+  .actions .profile,
+  .open {
+    padding: 1cqw;
+  }
+}
+.navigation {
+  margin-top: 16px;
+  border-block: 1px solid var(--border);
+}
+.controls {
+  @include page-container;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+.preview {
+  padding-block: 18px;
+  text-align: left;
+  color: var(--foreground-strong);
+  span {
+    display: block;
+    @include micro-label($text-xs, 0.08em, var(--foreground-secondary));
+  }
+  strong {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 6px;
+    font-size: 15px;
+  }
+  &:last-child {
+    text-align: right;
+  }
+  &:hover span {
+    color: var(--primary);
+  }
+  @include focus-ring;
+}
+.random {
+  @include icon-button(40px);
+  margin-inline: 8px;
+}
+
+.directory {
+  @include page-container;
+  margin-top: clamp(32px, 5vw, 70px);
+  header {
+    @include meta-row;
+    justify-content: space-between;
+    padding-bottom: 24px;
+  }
+  h2 {
+    @include section-heading;
+  }
+  ol {
+    list-style: none;
+    border-block: 1px solid var(--border);
+  }
+  li {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 66px minmax(0, 1fr);
+    gap: 16px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 65px;
+    & + li {
+      border-top: 1px solid var(--border-light);
+    }
+    &:hover {
+      background: var(--surface);
+    }
+  }
+  button {
+    @include btn-base(12px 6px);
+    @include metadata($text-sm, var(--foreground-secondary));
+    &:hover {
+      color: var(--primary);
+    }
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+  a {
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 140px auto;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 12px;
+    @include metadata($text-sm, var(--foreground-secondary));
+    @include focus-ring;
+    overflow-wrap: anywhere;
+    strong {
+      font:
+        600 18px/1.3 var(--font-hanken-grotesk),
+        sans-serif;
+      color: var(--foreground-strong);
+    }
+    &:hover strong {
+      color: var(--primary);
+    }
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+}
+@media (max-width: 700px) {
+  .directory li {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .directory button {
+    flex-direction: column;
+    gap: 4px;
+    font-size: $text-2xs;
+  }
+  .directory a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    padding: 16px 0;
+    span:nth-child(2) {
+      grid-column: 1;
+    }
+    svg {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: end;
+    }
+  }
+}

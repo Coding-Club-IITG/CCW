@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
 import { cachedFetch, CACHE_TTLS } from "@/lib/cache/redis";
 import { toBsonSafe } from "@/lib/api/result";
@@ -61,6 +63,11 @@ export default async function TeamPage() {
         glow="ember"
         lead="Meet the students running this club."
       />
+      <div className={styles.webring}>
+        <Link href="/webring">
+          Explore Webring <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </div>
 
       {fetchError && (
         <p className={styles.error}>

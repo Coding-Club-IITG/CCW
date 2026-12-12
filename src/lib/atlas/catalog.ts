@@ -3,6 +3,7 @@ import {
   BellRing,
   CalendarDays,
   Code2,
+  Orbit,
   FileText,
   Flame,
   Home,
@@ -27,6 +28,7 @@ const PUBLIC_ROUTES: AtlasCatalogItem[] = [
   ["events", "Events", "/events", CalendarDays],
   ["projects", "Projects", "/projects", Code2],
   ["team", "Team", "/team", UsersRound],
+  ["webring", "Webring", "/webring", Orbit],
   ["recruitment", "Coding Week Recruitment", "/recruitment", UsersRound],
 ].map(([id, title, href, icon]) => ({
   id: String(id),
@@ -65,6 +67,7 @@ const INTERNAL_ROUTES: AtlasCatalogItem[] = [
 const ADMIN_ROUTES: AtlasCatalogItem[] = [
   ["admin", "Website Administration", "/admin"],
   ["admin-users", "Manage members", "/admin/users"],
+  ["admin-webring", "Review webring sites", "/admin/webring"],
   ["admin-blog", "Manage blog posts", "/admin/blog"],
   ["admin-events", "Manage public events", "/admin/events"],
   ["admin-projects", "Manage projects", "/admin/projects"],

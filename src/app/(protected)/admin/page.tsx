@@ -1,6 +1,7 @@
 import {
   BellRing,
   CalendarDays,
+  Orbit,
   FileCode2,
   Newspaper,
   Rocket,
@@ -73,6 +74,12 @@ export default async function AdminPage() {
           title="Hackathon Management"
           description="Create hackathons and monitor team registrations."
           icon={<Rocket size={18} />}
+        />
+        <LinkCard
+          href="/admin/webring"
+          title="Webring"
+          description="Review member websites and homepage links."
+          icon={<Orbit size={18} />}
         />
       </div>
     </div>

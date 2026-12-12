@@ -12,6 +12,7 @@ programming systems, content, administration, and background integrations.
 ## Major Features
 
 - **Public content:** Blogs, events, projects, club team information and privacy policy.
+- **Webring:** A public directory of member websites.
 - **Member workspace:** A dashboard, member profiles, shared files, and
   notifications, plus an internal calendar for general and module events.
 - **File sharing:** Sharing groups with live membership and individual
@@ -55,6 +56,7 @@ programming systems, content, administration, and background integrations.
   session authorization, identity storage, and login switching
 - `src/lib/users`: member queries, role parsing, identity display, social links,
   and user cooldowns
+- `src/lib/webring`: homepage links, public roster, navigation and reachability checks
 - `src/lib/db`, `src/lib/cache`, `src/lib/queues`: database connections,
   Redis caching, and shared BullMQ connection configuration
 - `src/lib/calendar`, `src/lib/events`: calendar schedules and iCalendar feeds,
@@ -122,6 +124,10 @@ fields?, requestId? } }`. HTTP routes derive their status from the stable
   sorting, pagination and the archive window all live in the query string, so
   every state is server rendered, shareable and crawlable; only the controls
   themselves hydrate.
+- Webring sites keep their handles and first-approval order. The dial shows
+  reachable sites and the directory lists all active sites. After 3 failed
+  daily checks, redirects skip the site until recovery and the worker notifies
+  its owner once per outage.
 - Internal pending and failure states are file-based. Each route archetype has
   its own `loading.tsx` skeleton whose header renders for real,
   and `(protected)` owns one `error.tsx` and one `not-found.tsx`.

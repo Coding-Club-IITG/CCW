@@ -8,15 +8,10 @@ import {
   visibleTeamMembers,
   type PublicTeamMember,
 } from "@/lib/users/team";
-import {
-  githubProfileUrl,
-  normalizeLinkedInUrl,
-} from "@/lib/users/socialLinks";
 import { getDisplayName } from "@/lib/users/identity";
 
 import CompatibleImage from "@/components/shared/CompatibleImage";
-import Sheet from "@/components/shared/Sheet";
-import { IconGithub, IconLinkedIn } from "@/components/shared/Icons";
+import MemberSheet from "@/components/public/MemberSheet";
 import EmptyState from "@/components/shared/EmptyState";
 
 import styles from "./Team.module.scss";
@@ -37,8 +32,6 @@ function Roster({ members }: { members: PublicTeamMember[] }) {
   }
 
   const active = openIndex === null ? null : flat[openIndex];
-  const github = githubProfileUrl(active?.member.githubId);
-  const linkedin = normalizeLinkedInUrl(active?.member.linkedinUrl);
 
   return (
     <>
@@ -115,103 +108,15 @@ function Roster({ members }: { members: PublicTeamMember[] }) {
       ))}
 
       {active && (
-        <Sheet
-          label={getDisplayName(active.member.name, active.member.pizza_count)}
-          accent={active.accent}
+        <MemberSheet
+          {...active}
           onClose={() => setOpenIndex(null)}
-          footer={
-            flat.length > 1 ? (
-              <button
-                type="button"
-                className={styles.sheetNext}
-                onClick={() =>
-                  setOpenIndex(((openIndex ?? 0) + 1) % flat.length)
-                }
-              >
-                Next member →
-              </button>
-            ) : undefined
+          onNext={
+            flat.length > 1
+              ? () => setOpenIndex(((openIndex ?? 0) + 1) % flat.length)
+              : undefined
           }
-        >
-          <div
-            className={styles.sheet}
-            style={{ "--accent": active.accent } as React.CSSProperties}
-          >
-            <div className={styles.sheetPortrait}>
-              <span className={styles.sheetInitial} aria-hidden="true">
-                {active.member.name.charAt(0)}
-              </span>
-              {active.member.image && (
-                <CompatibleImage
-                  src={active.member.image}
-                  alt=""
-                  width={720}
-                  height={720}
-                  sizes="(max-width: 760px) 100vw, 320px"
-                  className={styles.sheetPhoto}
-                />
-              )}
-            </div>
-
-            <div className={styles.sheetBody}>
-              <h2 className={styles.sheetName}>
-                {getDisplayName(active.member.name, active.member.pizza_count)}
-              </h2>
-
-              {active.member.bio ? (
-                <blockquote className={styles.sheetBio}>
-                  {active.member.bio}
-                </blockquote>
-              ) : (
-                <p className={styles.sheetNoBio}>
-                  This member hasn&rsquo;t written a bio yet.
-                </p>
-              )}
-
-              <dl className={styles.sheetFacts}>
-                <div className={styles.sheetFact}>
-                  <dt>module</dt>
-                  <dd>{active.groupTitle}</dd>
-                </div>
-                <div className={styles.sheetFact}>
-                  <dt>position</dt>
-                  <dd>{active.position ?? "Member"}</dd>
-                </div>
-                <div className={styles.sheetFact}>
-                  <dt>tenure</dt>
-                  <dd>{active.member.tenure}</dd>
-                </div>
-              </dl>
-
-              {(github || linkedin) && (
-                <div className={styles.sheetSocials}>
-                  {github && (
-                    <a
-                      href={github}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={styles.sheetSocial}
-                    >
-                      <IconGithub width={15} height={15} aria-hidden="true" />
-                      GitHub
-                    </a>
-                  )}
-                  {linkedin && (
-                    <a
-                      href={linkedin}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={styles.sheetSocial}
-                    >
-                      <IconLinkedIn width={15} height={15} aria-hidden="true" />
-                      LinkedIn
-                    </a>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </Sheet>
+        />
       )}
     </>
   );

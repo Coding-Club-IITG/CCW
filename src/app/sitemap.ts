@@ -13,6 +13,7 @@ export const revalidate = 3600;
 const staticPages: MetadataRoute.Sitemap = [
   { url: SITE_URL, changeFrequency: "weekly", priority: 1 },
   { url: `${SITE_URL}/team`, changeFrequency: "monthly", priority: 0.8 },
+  { url: `${SITE_URL}/webring`, changeFrequency: "daily", priority: 0.7 },
   { url: `${SITE_URL}/blog`, changeFrequency: "weekly", priority: 0.9 },
   { url: `${SITE_URL}/events`, changeFrequency: "weekly", priority: 0.8 },
   { url: `${SITE_URL}/projects`, changeFrequency: "monthly", priority: 0.8 },

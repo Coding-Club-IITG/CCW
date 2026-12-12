@@ -5,7 +5,7 @@ export default function Loading() {
     <CardGridSkeleton
       title="CCW Administration"
       lead="Manage the Coding Club website."
-      cards={8}
+      cards={9}
     />
   );
 }

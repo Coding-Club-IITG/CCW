@@ -1,0 +1,118 @@
+@use "@/styles/mixins" as *;
+
+// Member sheet
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+}
+
+.sheetPortrait {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 380px;
+  background: var(--drop-zone);
+  border-right: 1px solid var(--border);
+}
+
+.sheetPhoto {
+  position: absolute;
+  inset: 0;
+  @include media-cover;
+}
+
+.sheetInitial {
+  @include display-type($display-numeral, 0.02em);
+  color: var(--accent, var(--muted));
+}
+
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(28px, 3.4vw, 52px);
+}
+
+.sheetName {
+  margin: 0;
+  font-size: clamp(30px, 3.4vw, 46px);
+  font-weight: 700;
+  letter-spacing: -0.028em;
+  line-height: 1.05;
+  color: var(--foreground-strong);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.sheetBio {
+  margin: 24px 0 0;
+  padding-left: 20px;
+  border-left: 3px solid var(--accent, var(--primary));
+  font-size: 19px;
+  line-height: 1.55;
+  color: var(--foreground);
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+.sheetNoBio {
+  margin: 24px 0 0;
+  @include metadata($text-sm);
+}
+
+.sheetFacts {
+  @include hairline-grid(3);
+  margin: 32px 0 0;
+}
+
+.sheetFact {
+  @include sheet-fact;
+}
+
+.sheetSocials {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 32px;
+}
+
+.sheetSocial {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 18px;
+  border: 1px solid var(--border-input);
+  color: var(--foreground-strong);
+  @include micro-label($text-xs, 0.06em);
+  color: var(--foreground-strong);
+
+  &:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+
+  @include focus-ring;
+}
+
+.sheetNext {
+  @include ghost-button;
+}
+
+@media (max-width: 760px) {
+  .sheet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sheetPortrait {
+    min-height: 240px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sheetFacts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
