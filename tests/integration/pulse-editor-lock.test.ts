@@ -54,6 +54,11 @@ afterEach(async () => {
 afterAll(stopTestMongo);
 
 const expire = (id: string) => PulseQuiz.updateOne({ _id: id }, { $set: { "editorLock.expiresAt": new Date(Date.now() - 1000) } });
+// Opening the lobby must go through "scheduled" (design doc §7.9; enforced by the model).
+const openLobby = async (id: string) => {
+  await PulseQuiz.updateOne({ _id: id }, { $set: { status: "scheduled" } });
+  await PulseQuiz.updateOne({ _id: id }, { $set: { status: "lobby_open" } });
+};
 
 describe("Pulse editor lock (MongoDB, TTL)", () => {
   it("lets exactly one of two concurrent acquires win and never leaks the winner's token", async () => {
@@ -155,7 +160,7 @@ describe("Pulse editor lock (MongoDB, TTL)", () => {
     const original = PulseQuiz.findOneAndUpdate.bind(PulseQuiz);
     vi.spyOn(PulseQuiz, "findOneAndUpdate").mockImplementationOnce(((...args: Parameters<typeof original>) => ({
       lean: async () => {
-        await PulseQuiz.updateOne({ _id: id }, { $set: { status: "lobby_open" } });
+        await openLobby(id);
         return original(...args).lean();
       },
     })) as never);

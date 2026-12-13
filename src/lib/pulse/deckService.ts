@@ -3,11 +3,12 @@ import mongoose from "mongoose";
 import { requirePulseHost } from "@/lib/api/pulse";
 import { err, ok, parseJson, zodIssuesToFields, type AppResult } from "@/lib/api/result";
 import { dbConnect } from "@/lib/mongodb";
-import { isPulseQuizEditable, PULSE_EDITABLE_STATUSES, PULSE_SLIDE_TYPES } from "@/lib/pulse/constants";
+import { isPulseQuizEditable, PULSE_SLIDE_TYPES, type PulseQuizStatus } from "@/lib/pulse/constants";
 import {
   hasUnsupportedSlides,
   normalizeRawSlides,
-  pulseDeckSchema,
+  pulseCompleteDeckSchema,
+  pulseDeckSchemaForStatus,
   readStoredConfig,
   readStoredSlides,
   type PulseDelivery,
@@ -21,8 +22,14 @@ import { errorToLogMetadata, logger } from "@/lib/utils";
 import PulseQuiz, { type PulseQuizRecord } from "@/models/PulseQuiz";
 
 export type PulseDeckDto = {
+  status: PulseQuizStatus;
   /** True while the quiz is draft or scheduled (the lobby has not opened). */
   editable: boolean;
+  /**
+   * Whether the saved deck meets the complete-deck rules required to schedule the quiz or
+   * open its lobby, with the field errors still to fix. A scheduled quiz is always ready.
+   */
+  readiness: { ready: boolean; fields: Record<string, string[]> };
   /** Incremented by every save; a save only succeeds against the version the host loaded. */
   deckVersion: number;
   slides: PulseSlide[];
@@ -37,11 +44,16 @@ type DeckSource = Pick<PulseQuizRecord, "status" | "slides" | "delivery" | "regi
 
 // Parses stored data through the shared schemas so Phase 1 documents get defaults.
 function deckDto(quiz: DeckSource): PulseDeckDto {
+  const slides = readStoredSlides(quiz.slides);
+  const config = readStoredConfig(quiz);
+  const complete = pulseCompleteDeckSchema.safeParse({ slides, ...config });
   return {
+    status: quiz.status,
     editable: isPulseQuizEditable(quiz.status),
+    readiness: { ready: complete.success, fields: complete.success ? {} : zodIssuesToFields(complete.error.issues) },
     deckVersion: quiz.deckVersion ?? 0,
-    slides: readStoredSlides(quiz.slides),
-    ...readStoredConfig(quiz),
+    slides,
+    ...config,
   };
 }
 
@@ -80,14 +92,17 @@ export async function saveDeck(request: Request, quizId: string): Promise<AppRes
   const held = quiz.editorLock;
   if (held?.lockedBy?.toString() !== userId || held.token !== lockToken || !held.expiresAt || held.expiresAt <= new Date()) return lockLost();
 
-  const parsed = pulseDeckSchema.safeParse({
+  // Drafts may be saved while still being built; a scheduled quiz must keep a complete deck.
+  const parsed = pulseDeckSchemaForStatus(quiz.status).safeParse({
     slides: normalizeRawSlides(body.data.slides),
     delivery: body.data.delivery,
     registration: body.data.registration,
     settings: body.data.settings,
   });
   if (!parsed.success) {
-    return err("VALIDATION_ERROR", "The deck has problems that must be fixed before saving.", {
+    return err("VALIDATION_ERROR", quiz.status === "scheduled"
+      ? "This quiz is scheduled, so its deck must stay complete. Fix these problems before saving."
+      : "The deck has problems that must be fixed before saving.", {
       fields: zodIssuesToFields(parsed.error.issues),
     });
   }
@@ -100,7 +115,9 @@ export async function saveDeck(request: Request, quizId: string): Promise<AppRes
       const updated = await PulseQuiz.findOneAndUpdate(
         {
           _id: quizId,
-          status: { $in: PULSE_EDITABLE_STATUSES },
+          // The status the deck was validated for; the model's lifecycle guard also
+          // requires it to be editable. A status change in between rejects the save.
+          status: quiz.status,
           "editorLock.lockedBy": new mongoose.Types.ObjectId(userId),
           "editorLock.token": lockToken,
           "editorLock.expiresAt": { $gt: new Date() },
@@ -137,6 +154,8 @@ export async function saveDeck(request: Request, quizId: string): Promise<AppRes
     if (!current) return err("PULSE_QUIZ_NOT_FOUND", "Pulse quiz not found.");
     if (!isPulseQuizEditable(current.status)) return lobbyOpen();
     if (hasUnsupportedSlides(current.slides)) return unsupportedSlides();
+    if (current.status !== quiz.status)
+      return err("CONFLICT", "This quiz was scheduled while you were saving, so its deck must now be complete. Save again to check it.");
     const lock = current.editorLock;
     if (lock?.lockedBy?.toString() !== userId || lock.token !== lockToken || !lock.expiresAt || lock.expiresAt <= new Date()) return lockLost();
     return deckChanged();

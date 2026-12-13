@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import PulseQuiz from "@/models/PulseQuiz";
 
@@ -187,5 +187,60 @@ describe("PulseQuiz", () => {
     ]) {
       expect(indexes).toContainEqual([key, expect.anything()]);
     }
+  });
+
+  describe("lifecycle fence", () => {
+    const stored = (status: string) => PulseQuiz.hydrate({
+      _id: id(), ownerId: id(), roomCode: "A7K9P2", status, hostAssignments: [], coHostIds: [], slides: [],
+    });
+
+    it("rejects deck and configuration edits once the lobby has opened", async () => {
+      const quiz = stored("lobby_open");
+      quiz.set("settings.reveal.showCorrectAnswer", true);
+      quiz.set("slides", [{ slideId: "s1", order: 0, type: "info", content: { markdown: "Late" } }]);
+      const error = await quiz.validate().catch((e: mongoose.Error.ValidationError) => e);
+      expect(Object.keys((error as mongoose.Error.ValidationError).errors).sort()).toEqual(["settings", "slides"]);
+    });
+
+    it("still allows unrelated changes after the lobby opens", async () => {
+      const quiz = stored("live");
+      quiz.set("title", "Renamed");
+      quiz.set("participantCount", 12);
+      await expect(quiz.validate()).resolves.toBeUndefined();
+    });
+
+    it("allows editing a scheduled quiz", async () => {
+      const quiz = stored("scheduled");
+      quiz.set("settings.reveal.showCorrectAnswer", true);
+      await expect(quiz.validate()).resolves.toBeUndefined();
+    });
+
+    it("rejects status changes outside the transition table", async () => {
+      const quiz = stored("draft");
+      quiz.set("status", "lobby_open");
+      await expect(quiz.validate()).rejects.toThrow("can't move from draft to lobby_open");
+      const reopened = stored("completed");
+      reopened.set("status", "scheduled");
+      await expect(reopened.validate()).rejects.toThrow();
+    });
+
+    it("allows transitions in the table", async () => {
+      const quiz = stored("scheduled");
+      quiz.set("status", "lobby_open");
+      await expect(quiz.validate()).resolves.toBeUndefined();
+    });
+
+    it("narrows query updates so a locked deck can't be written", async () => {
+      const filter = { _id: id() };
+      const native = vi.spyOn(PulseQuiz.collection, "updateOne").mockResolvedValue({
+        acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 0, upsertedId: null,
+      } as never);
+      await PulseQuiz.updateOne(filter, { $set: { "settings.reveal.showCorrectAnswer": true } });
+      expect(native.mock.calls[0][0]).toEqual({ $and: [filter, { status: { $in: ["draft", "scheduled"] } }] });
+    });
+
+    it("refuses whole-document replacement", async () => {
+      await expect(PulseQuiz.replaceOne({ _id: id() }, { title: "x" })).rejects.toThrow("update operators");
+    });
   });
 });

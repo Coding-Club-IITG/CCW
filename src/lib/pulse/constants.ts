@@ -28,8 +28,10 @@ export const PULSE_DISPLAY_MODES = ["full-prompt", "answer-controller"] as const
  * Scoring modes, chosen once per quiz in `settings.scoring.mode`:
  * - `full`: a correct answer earns 100% of the question's points.
  * - `time_based`: a correct answer earns 100% when given instantly, dropping linearly
- *   to 50% at the deadline.
- * A wrong answer, and any answer to a poll, earns nothing in both modes.
+ *   to 50% at the question's deadline. Host-paced quizzes only, and every scored
+ *   question then needs its own timer.
+ * There is no negative marking: a wrong answer or no answer scores 0, and polls never
+ * score, so question and total scores are never negative.
  */
 export const PULSE_SCORING_MODES = ["full", "time_based"] as const;
 export type PulseScoringMode = (typeof PULSE_SCORING_MODES)[number];
@@ -43,6 +45,33 @@ export function isPulseQuizEditable(status: PulseQuizStatus): boolean {
   return (PULSE_EDITABLE_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * Allowed lifecycle transitions (design doc §7.9, L1–L12). Nothing leads back to
+ * `draft` or `scheduled`, so once the lobby opens the deck and gameplay configuration
+ * can never become editable again. Every other status change is rejected.
+ */
+export const PULSE_STATUS_TRANSITIONS: Readonly<Record<PulseQuizStatus, readonly PulseQuizStatus[]>> = {
+  draft: ["scheduled", "cancelled"],
+  scheduled: ["lobby_open", "cancelled"],
+  lobby_open: ["live"],
+  live: ["paused", "interaction_locked"],
+  paused: ["live"],
+  interaction_locked: ["completed"],
+  completed: ["archived"],
+  cancelled: ["archived"],
+  archived: [],
+};
+export function canTransitionPulseQuiz(from: PulseQuizStatus, to: PulseQuizStatus): boolean {
+  return PULSE_STATUS_TRANSITIONS[from].includes(to);
+}
+/** Statuses a quiz may be in immediately before moving to `to`. */
+export function pulseStatusPredecessors(to: PulseQuizStatus): PulseQuizStatus[] {
+  return PULSE_QUIZ_STATUSES.filter((from) => canTransitionPulseQuiz(from, to));
+}
+
+/** Stored paths frozen once the lobby opens: the deck and the gameplay configuration. */
+export const PULSE_LOCKED_CONFIG_PATHS = ["slides", "delivery", "registration", "settings", "deckVersion"] as const;
+
 // Deck rules. maxParticipants is the design docs' "up to 500 participants"; a choice
 // question needs at least two options; the 5-second question timer floor was specified
 // by the maintainer. The docs define no other size limits.
@@ -52,6 +81,9 @@ export const PULSE_DECK_LIMITS = {
   maxParticipants: 500,
   // Maintainer: the maximum score for one question is 100.
   maxQuestionPoints: 100,
+  // Sanity ceilings so a typo can't create an effectively endless timer.
+  maxQuestionSeconds: 3600,
+  maxOverallSeconds: 86_400,
 } as const;
 // The design docs' example MCQ is worth 100 points.
 export const PULSE_DEFAULT_MCQ_POINTS = 100;
