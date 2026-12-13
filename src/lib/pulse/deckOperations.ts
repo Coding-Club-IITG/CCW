@@ -9,6 +9,7 @@ import {
   hasUnsupportedSlides,
   pulseInfoSlideSchema,
   pulseMcqSlideSchema,
+  pulseQaSlideSchema,
   pulseSlideSchema,
   readStoredConfig,
   readStoredSlides,
@@ -20,6 +21,7 @@ const slideId = z.string().min(1, "Slide ID is required.");
 const newSlideSchema = z.discriminatedUnion("type", [
   pulseInfoSlideSchema.omit({ slideId: true, order: true }),
   pulseMcqSlideSchema.omit({ slideId: true, order: true }),
+  pulseQaSlideSchema.omit({ slideId: true, order: true }),
 ]);
 
 export const pulseDeckOperationsSchema = z.strictObject({

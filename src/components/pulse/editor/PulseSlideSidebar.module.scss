@@ -52,6 +52,7 @@
 .select {
   display: flex;
   flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 0.625rem;
   padding: 0.625rem 0.75rem;
@@ -64,6 +65,16 @@
   @include focus-ring;
 }
 
+.summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
 .index {
   min-width: 1.25rem;
   color: var(--muted);
@@ -73,9 +84,14 @@
 
 .badge {
   @include badge-neutral;
+  flex-shrink: 0;
 
   &.mcq {
     @include badge-info;
+  }
+
+  &.qa {
+    @include badge-success;
   }
 }
 

@@ -7,6 +7,7 @@ import Button from "@/components/shared/Button";
 import InlineNotice from "@/components/shared/InlineNotice";
 import Modal from "@/components/shared/Modal";
 import { isDirty } from "@/lib/pulse/deckEditorStore";
+import type { PulseSlideType } from "@/lib/pulse/constants";
 import type { PulseDeckDto } from "@/lib/pulse/deckService";
 
 import PulseSettingsPanel from "./PulseSettingsPanel";
@@ -59,9 +60,12 @@ export default function PulseDeckEditor({ quizId, initialDeck }: PulseDeckEditor
     await reloadLatest();
   };
 
-  const { draft, selectedSlideId, canEdit, save: saveState } = state;
+  const { draft, selectedSlideId, canEdit, save: saveState, stashedContent } = state;
   const selectedIndex = draft.slides.findIndex((slide) => slide.slideId === selectedSlideId);
   const selected = selectedIndex >= 0 ? draft.slides[selectedIndex] : null;
+  const stashedTypes = selected
+    ? (Object.keys(stashedContent[selected.slideId] ?? {}) as PulseSlideType[])
+    : [];
 
   return (
     <div className={styles.page}>
@@ -161,8 +165,11 @@ export default function PulseDeckEditor({ quizId, initialDeck }: PulseDeckEditor
               index={selectedIndex}
               readOnly={!canEdit || reloading}
               timerEnabled={draft.delivery.mode === "host-paced" && draft.settings.timer.perQuestionEnabled}
+              quizScoringMode={draft.settings.scoring.mode}
+              stashedTypes={stashedTypes}
               errors={selectedIndex >= 0 && saveState.state === "error" ? slideFields(saveState.fields, selectedIndex) : {}}
               onChange={actions.updateSlide}
+              onChangeType={actions.changeSlideType}
               onAddOption={(slideId) => actions.addMcqOption(slideId)}
               onRemoveOption={actions.removeMcqOption}
               onSetCorrect={actions.setMcqOptionCorrect}

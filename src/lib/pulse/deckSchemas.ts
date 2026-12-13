@@ -13,7 +13,7 @@ import {
   PULSE_SLIDE_TYPES,
 } from "@/lib/pulse/constants";
 
-// Pure Zod and constants only: the server and the browser editor share this file.
+import { validatePulseMarkdown } from "@/lib/pulse/markdownPolicy";
 
 const text = (label: string) => z.string().trim().min(1, `${label} is required.`);
 
@@ -30,7 +30,11 @@ export const pulseInfoSlideSchema = z.strictObject({
   ...slideBase,
   type: z.literal("info"),
   content: z.strictObject({
-    markdown: z.string().refine((value) => value.trim().length > 0, "Add some content."),
+    markdown: z.string(),
+  }).superRefine((content, ctx) => {
+    for (const message of validatePulseMarkdown(content.markdown)) {
+      ctx.addIssue({ code: "custom", path: ["markdown"], message });
+    }
   }),
 });
 
@@ -45,6 +49,8 @@ export const pulseMcqContentSchema = z.strictObject({
     .min(1, "Points must be at least 1.")
     .max(LIMITS.maxQuestionPoints, `Points can be at most ${LIMITS.maxQuestionPoints}.`)
     .default(PULSE_DEFAULT_MCQ_POINTS),
+  /** Optional per-question scoring mode override (null/omitted inherits quiz default). */
+  scoringMode: z.enum(PULSE_SCORING_MODES).nullable().optional(),
   /** Only meaningful in host-paced mode (checked at deck level). */
   timerSeconds: z.number().int()
     .min(LIMITS.minQuestionSeconds, `Timer must be at least ${LIMITS.minQuestionSeconds} seconds.`)
@@ -52,6 +58,9 @@ export const pulseMcqContentSchema = z.strictObject({
 }).superRefine((content, ctx) => {
   const issue = (path: (string | number)[], message: string) =>
     ctx.addIssue({ code: "custom", path, message });
+  for (const message of validatePulseMarkdown(content.text, { allowEmpty: true })) {
+    issue(["text"], message);
+  }
   const correct = content.correctOptions;
   correct.forEach((option, index) => {
     if (option < 0 || option >= content.options.length)
@@ -61,6 +70,7 @@ export const pulseMcqContentSchema = z.strictObject({
   });
   if (content.poll) {
     if (correct.length) issue(["correctOptions"], "A poll has no correct answer.");
+    if (content.scoringMode) issue(["scoringMode"], "A poll is not scored and cannot use a scoring override.");
   } else if (!correct.length) {
     issue(["correctOptions"], "Choose the correct answer.");
   } else if (!content.multipleAnswers && correct.length > 1) {
@@ -74,9 +84,22 @@ export const pulseMcqSlideSchema = z.strictObject({
   content: pulseMcqContentSchema,
 });
 
+export const pulseQaContentSchema = z.strictObject({
+  anonymous: z.boolean().default(true),
+  publicQuestions: z.boolean().default(true),
+  allowUpvotes: z.boolean().default(true),
+});
+
+export const pulseQaSlideSchema = z.strictObject({
+  ...slideBase,
+  type: z.literal("qa"),
+  content: pulseQaContentSchema,
+});
+
 export const pulseSlideSchema = z.discriminatedUnion("type", [
   pulseInfoSlideSchema,
   pulseMcqSlideSchema,
+  pulseQaSlideSchema,
 ]);
 
 export type PulseSlide = z.output<typeof pulseSlideSchema>;
@@ -201,13 +224,22 @@ export const pulseDeckSchema = z.strictObject({
   });
 
   // Time-based scoring measures each scored question against its own timer when
-  // host-paced, so every non-poll question needs one. (Participant-paced uses the overall timer.)
-  if (hostPaced && settings.scoring.mode === "time_based") {
-    slides.forEach((slide, index) => {
-      if (slide.type === "mcq" && !slide.content.poll && slide.content.timerSeconds === null)
+  // host-paced, so every non-poll question using time-based scoring needs one.
+  slides.forEach((slide, index) => {
+    if (slide.type !== "mcq" || slide.content.poll) return;
+    const effectiveScoring = slide.content.scoringMode ?? settings.scoring.mode;
+    if (effectiveScoring !== "time_based") return;
+    if (hostPaced) {
+      if (!timer.perQuestionEnabled && slide.content.scoringMode === "time_based") {
+        issue(["slides", index, "content", "scoringMode"], "Time-based scoring needs per-question timers.");
+      }
+      if (slide.content.timerSeconds === null) {
         issue(["slides", index, "content", "timerSeconds"], "Set a timer: time-based scoring needs one on every scored question.");
-    });
-  }
+      }
+    } else if (!timer.overallEnabled && slide.content.scoringMode === "time_based") {
+      issue(["slides", index, "content", "scoringMode"], "Time-based scoring needs the overall timer in participant-paced mode.");
+    }
+  });
 
   // showAfterQuestions lists slide IDs of this deck.
   settings.leaderboard.showAfterQuestions.forEach((slideId, index) => {
@@ -268,6 +300,9 @@ export function readStoredSlide(stored: object, fallbackOrder = 0): PulseSlide {
   const slideId = asString(raw.slideId);
   const order = typeof raw.order === "number" ? raw.order : fallbackOrder;
   if (raw.type === "mcq") {
+    const scoringMode = content.scoringMode === "full" || content.scoringMode === "time_based" || content.scoringMode === null
+      ? content.scoringMode
+      : undefined;
     return {
       slideId, order, type: "mcq",
       content: {
@@ -278,7 +313,20 @@ export function readStoredSlide(stored: object, fallbackOrder = 0): PulseSlide {
         multipleAnswers: asBool(content.multipleAnswers),
         poll: asBool(content.poll),
         points: typeof content.points === "number" ? content.points : PULSE_DEFAULT_MCQ_POINTS,
+        ...(scoringMode !== undefined ? { scoringMode } : {}),
         timerSeconds: typeof content.timerSeconds === "number" ? content.timerSeconds : null,
+      },
+    };
+  }
+  if (raw.type === "qa") {
+    return {
+      slideId,
+      order,
+      type: "qa",
+      content: {
+        anonymous: typeof content.anonymous === "boolean" ? content.anonymous : true,
+        publicQuestions: typeof content.publicQuestions === "boolean" ? content.publicQuestions : true,
+        allowUpvotes: typeof content.allowUpvotes === "boolean" ? content.allowUpvotes : true,
       },
     };
   }

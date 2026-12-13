@@ -175,4 +175,25 @@ describe("slide operations through deck.ts", () => {
     a.setMcqOptionCorrect("b", 1, true);
     expect(get().draft.slides[1].content).toMatchObject({ correctOptions: [1] });
   });
+
+  it("preserves existing slide content when switching slide types and returns to clean when switched back", () => {
+    const { a, get } = setup();
+    expect(isDirty(get())).toBe(false);
+    a.changeSlideType("b", "qa");
+    expect(get().draft.slides[1]).toMatchObject({ slideId: "b", type: "qa", content: { anonymous: true, publicQuestions: true, allowUpvotes: true } });
+    expect(get().stashedContent.b?.mcq).toBeDefined();
+    expect(isDirty(get())).toBe(true);
+
+    a.changeSlideType("b", "info");
+    expect(get().draft.slides[1]).toMatchObject({ slideId: "b", type: "info" });
+    expect(get().stashedContent.b?.qa).toBeDefined();
+
+    a.changeSlideType("b", "mcq");
+    expect(get().draft.slides[1]).toMatchObject({
+      slideId: "b",
+      type: "mcq",
+      content: { text: "2+2?", options: ["3", "4"], correctOptions: [1] },
+    });
+    expect(isDirty(get())).toBe(false);
+  });
 });

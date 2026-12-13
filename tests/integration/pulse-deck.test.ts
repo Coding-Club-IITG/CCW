@@ -54,6 +54,7 @@ const slides = (): PulseSlide[] => [
   { slideId: "s-mcq", order: 1, type: "mcq", content: { text: "2 + 2?", options: ["3", "4", "5"], correctOptions: [1], multipleAnswers: false, poll: false, points: 50, timerSeconds: 30 } },
   { slideId: "s-multi", order: 2, type: "mcq", content: { text: "Primes?", options: ["2", "3", "4"], correctOptions: [0, 1], multipleAnswers: true, poll: false, points: 100, timerSeconds: null } },
   { slideId: "s-poll", order: 3, type: "mcq", content: { text: "Favourite?", options: ["A", "B"], correctOptions: [], multipleAnswers: false, poll: true, points: 100, timerSeconds: null } },
+  { slideId: "s-qa", order: 4, type: "qa", content: { anonymous: true, publicQuestions: true, allowUpvotes: true } },
 ];
 const save = (quizId: string, as: string, lockToken: string, deckVersion: number, over: Record<string, unknown> = {}) =>
   call(putDeck, as, { quizId }, { method: "PUT", body: { deckVersion, lockToken, slides: slides(), ...defaultPulseConfig(), ...over } });
@@ -99,7 +100,7 @@ describe("deck save and reload", () => {
     expect(store.getState().draft.slides.find((slide) => slide.slideId === "s-mcq")).toEqual({ ...original, order: 2 });
     const visible = structuredClone(store.getState().draft.slides);
     expect(new Set(visible.map((slide) => slide.slideId)).size).toBe(visible.length);
-    expect(visible.map((slide) => slide.order)).toEqual([0, 1, 2, 3, 4]);
+    expect(visible.map((slide) => slide.order)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(isDirty(store.getState())).toBe(true);
     expect((await PulseQuiz.findById(quizId).lean())?.deckVersion).toBe(0);
 
@@ -112,7 +113,7 @@ describe("deck save and reload", () => {
     expect(reopened.data.slides).toEqual(visible);
   });
 
-  it("round-trips Info and MCQ slides identically", async () => {
+  it("round-trips Info, MCQ, and Q&A slides identically", async () => {
     const a = await makeUser("a@iitg.ac.in");
     const id = await makeQuiz(a);
     const token = await lock(id, a.email);
@@ -121,10 +122,10 @@ describe("deck save and reload", () => {
     expect(before.data).toMatchObject({ editable: true, deckVersion: 0, slides: [] });
 
     // Out-of-order and sparse order values are normalized by the server.
-    const sent = slides().map((slide, i) => ({ ...slide, order: [40, 10, 30, 20][i] }));
+    const sent = slides().map((slide, i) => ({ ...slide, order: [40, 10, 30, 20, 50][i] }));
     const saved = await json(await save(id, a.email, token, 0, { slides: sent }));
     expect(saved).toMatchObject({ ok: true, data: { deckVersion: 1 } });
-    const expected = [sent[1], sent[3], sent[2], sent[0]].map((slide, order) => ({ ...slide, order }));
+    const expected = [sent[1], sent[3], sent[2], sent[0], sent[4]].map((slide, order) => ({ ...slide, order }));
     expect(saved.data.slides).toEqual(expected);
 
     const reloaded = await json(await call(getDeck, a.email, { quizId: id }));
@@ -164,7 +165,7 @@ describe("deck save and reload", () => {
     const stale = await json(await save(id, a.email, token, 0, { slides: edited }));
     expect(stale).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     expect((await PulseQuiz.findById(id).lean())).toMatchObject({ deckVersion: 1 });
-    expect((await PulseQuiz.findById(id).lean())!.slides).toHaveLength(4);
+    expect((await PulseQuiz.findById(id).lean())!.slides).toHaveLength(5);
     expect((await json(await save(id, a.email, token, 1, { slides: edited }))).data.deckVersion).toBe(2);
   });
 
@@ -239,7 +240,7 @@ describe("deck save and reload", () => {
     await PulseQuiz.updateOne({ _id: id }, { $set: { status: "lobby_open" } });
     expect(await json(await save(id, a.email, token, 1, { slides: slides().slice(0, 1) }))).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     const stored = (await PulseQuiz.findById(id).lean())!;
-    expect(stored.slides).toHaveLength(4);
+    expect(stored.slides).toHaveLength(5);
     expect(stored.deckVersion).toBe(1);
     expect((await json(await call(getDeck, a.email, { quizId: id }))).data.editable).toBe(false);
     expect(await auditCount(id)).toBe(1);
@@ -295,13 +296,13 @@ describe("deck save and reload", () => {
     const _id = new mongoose.Types.ObjectId();
     await mongoose.connection.collection("pulse_quizzes").insertOne({
       _id, title: "Legacy", status: "draft", roomCode: "QAQ222", ownerId: new mongoose.Types.ObjectId(a.id), coHostIds: [], hostAssignments: [],
-      slides: [{ slideId: "q", order: 0, type: "qa", content: { anonymous: true } }], createdAt: new Date(), updatedAt: new Date(),
+      slides: [{ slideId: "q", order: 0, type: "video", content: { url: "https://example.com" } }], createdAt: new Date(), updatedAt: new Date(),
     });
     const id = _id.toString();
     expect((await json(await call(getDeck, a.email, { quizId: id }))).error?.code).toBe("CONFLICT");
     const token = await lock(id, a.email);
     expect((await json(await save(id, a.email, token, 0))).error?.code).toBe("CONFLICT");
-    expect((await PulseQuiz.findById(id).lean())!.slides).toMatchObject([{ slideId: "q", type: "qa" }]);
+    expect((await PulseQuiz.findById(id).lean())!.slides).toMatchObject([{ slideId: "q", type: "video" }]);
     expect(await auditCount(id)).toBe(0);
   });
 });
