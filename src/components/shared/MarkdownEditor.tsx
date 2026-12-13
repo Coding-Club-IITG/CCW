@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { expectAppData } from "@/lib/api/result";
 import {
@@ -18,6 +18,7 @@ interface MarkdownEditorProps {
   uploadEndpoint?: string;
   placeholder?: string;
   rows?: number;
+  renderPreview?: (value: string) => ReactNode;
 }
 
 interface InsertionRange {
@@ -33,6 +34,7 @@ export default function MarkdownEditor({
   uploadEndpoint,
   placeholder = "Write content in Markdown...",
   rows = 15,
+  renderPreview,
 }: MarkdownEditorProps) {
   const [showPreview, setShowPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -186,7 +188,7 @@ export default function MarkdownEditor({
           role="region"
           aria-label="Markdown preview"
         >
-          <MarkdownRenderer content={value} />
+          {renderPreview ? renderPreview(value) : <MarkdownRenderer content={value} />}
         </div>
       ) : (
         <textarea

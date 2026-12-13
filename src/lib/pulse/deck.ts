@@ -1,4 +1,4 @@
-import { PULSE_DEFAULT_MCQ_POINTS, type PulseSlideType } from "@/lib/pulse/constants";
+import { PULSE_DEFAULT_MCQ_POINTS, PULSE_SLIDE_TYPES, type PulseSlideType } from "@/lib/pulse/constants";
 import { normalizeSlideOrder, type PulseSlide } from "@/lib/pulse/deckSchemas";
 
 // Pure, immutable deck operations used by the editor. Inputs are never mutated and no
@@ -14,8 +14,13 @@ export type DeckErrorCode =
 export type DeckError = { code: DeckErrorCode; message: string };
 export type DeckResult<T = object> = ({ ok: true; slides: PulseSlide[] } & T) | { ok: false; error: DeckError };
 
+type InfoSlide = Extract<PulseSlide, { type: "info" }>;
 type McqSlide = Extract<PulseSlide, { type: "mcq" }>;
+type QaSlide = Extract<PulseSlide, { type: "qa" }>;
 type SlideContentPatch = Partial<PulseSlide["content"]>;
+
+const isSlideType = (value: unknown): value is PulseSlideType =>
+  (PULSE_SLIDE_TYPES as readonly unknown[]).includes(value);
 
 type IdFactory = () => string;
 const newId: IdFactory = () => globalThis.crypto.randomUUID();
@@ -23,13 +28,17 @@ const fail = (code: DeckErrorCode, message: string): { ok: false; error: DeckErr
 const isIndex = (value: unknown, max: number): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
 
-export function defaultSlideContent(type: "info"): Extract<PulseSlide, { type: "info" }>["content"];
+export function defaultSlideContent(type: "info"): InfoSlide["content"];
 export function defaultSlideContent(type: "mcq"): McqSlide["content"];
+export function defaultSlideContent(type: "qa"): QaSlide["content"];
 export function defaultSlideContent(type: PulseSlideType): PulseSlide["content"];
 export function defaultSlideContent(type: PulseSlideType): PulseSlide["content"] {
   if (type === "info") return { markdown: "" };
   if (type === "mcq") {
     return { text: "", options: ["", ""], correctOptions: [], multipleAnswers: false, poll: false, points: PULSE_DEFAULT_MCQ_POINTS, timerSeconds: null };
+  }
+  if (type === "qa") {
+    return { anonymous: true, publicQuestions: true, allowUpvotes: true };
   }
   throw new Error(`Unsupported slide type: ${String(type)}`);
 }
@@ -52,7 +61,7 @@ export function addSlide(
   atIndex?: number,
   idFactory: IdFactory = newId,
 ): DeckResult<{ slide: PulseSlide }> {
-  if (type !== "info" && type !== "mcq") return fail("INVALID_SLIDE_TYPE", "Unknown slide type.");
+  if (!isSlideType(type)) return fail("INVALID_SLIDE_TYPE", "Unknown slide type.");
   const current = normalizeOrder(slides);
   const index = atIndex ?? current.length;
   if (!isIndex(index, current.length)) return fail("INDEX_OUT_OF_RANGE", "That position is outside the deck.");
@@ -89,6 +98,39 @@ export function duplicateSlide(
   const copy = { ...structuredClone(current[index]), slideId: idFactory() } as PulseSlide;
   const next = withOrder([...current.slice(0, index + 1), copy, ...current.slice(index + 1)].map((s, order) => ({ ...s, order })));
   return { ok: true, slides: next, slide: next[index + 1] };
+}
+
+/**
+ * Changes a slide's type without losing overlapping text or previously stashed content.
+ * When `restoredContent` is provided (e.g. switching back to a prior type in the editor),
+ * that content is restored directly; otherwise Info<->MCQ carries over prompt/markdown text.
+ */
+export function changeSlideType(
+  slides: readonly PulseSlide[],
+  slideId: string,
+  nextType: PulseSlideType,
+  options?: { restoredContent?: PulseSlide["content"] },
+): DeckResult {
+  if (!isSlideType(nextType)) return fail("INVALID_SLIDE_TYPE", "Unknown slide type.");
+  const current = normalizeOrder(slides);
+  const index = locate(current, slideId);
+  if (index === null) return notFound();
+  const target = current[index];
+  if (target.type === nextType) return { ok: true, slides: current };
+
+  let content: PulseSlide["content"];
+  if (options?.restoredContent) {
+    content = structuredClone(options.restoredContent);
+  } else if (target.type === "info" && nextType === "mcq") {
+    content = { ...defaultSlideContent("mcq"), text: target.content.markdown };
+  } else if (target.type === "mcq" && nextType === "info") {
+    content = { markdown: target.content.text };
+  } else {
+    content = defaultSlideContent(nextType);
+  }
+
+  const replaced = { slideId: target.slideId, order: target.order, type: nextType, content } as PulseSlide;
+  return { ok: true, slides: current.map((s, i) => (i === index ? replaced : s)) };
 }
 
 /** Moves a slide to `toIndex` (its final position). */

@@ -5,6 +5,7 @@ import { pulseErrorMessage, type PulseQuizStatus, type PulseSlideType } from "@/
 import {
   addMcqOption,
   addSlide,
+  changeSlideType,
   deleteSlide,
   duplicateSlide,
   removeMcqOption,
@@ -46,6 +47,8 @@ export type EditorState = {
   status: PulseQuizStatus;
   canEdit: boolean;
   selectedSlideId: string | null;
+  /** Per-slide cached content from previous types so switching slide types never destroys edits. */
+  stashedContent: Record<string, Partial<Record<PulseSlideType, PulseSlide["content"]>>>;
   save: SaveState;
 };
 
@@ -86,6 +89,7 @@ export function createDeckEditorStore(initial: ServerDeck, options: { canEdit?: 
     status: initial.status ?? "draft",
     canEdit: options.canEdit ?? false,
     selectedSlideId: base.slides[0]?.slideId ?? null,
+    stashedContent: {},
     save: { state: "idle" },
   }));
   const { getState, setState } = store;
@@ -124,12 +128,37 @@ export function createDeckEditorStore(initial: ServerDeck, options: { canEdit?: 
     updateSlide(slideId: string, patch: Parameters<typeof updateSlide>[2]) {
       return applySlides((slides) => updateSlide(slides, slideId, patch));
     },
+    changeSlideType(slideId: string, nextType: PulseSlideType) {
+      if (!editable()) return false;
+      const state = getState();
+      const current = state.draft.slides.find((s) => s.slideId === slideId);
+      if (!current) return false;
+      if (current.type === nextType) return true;
+      const slideStash = state.stashedContent[slideId] ?? {};
+      const restored = slideStash[nextType];
+      const changed = applySlides((slides) =>
+        changeSlideType(slides, slideId, nextType, restored ? { restoredContent: restored } : undefined),
+      );
+      if (changed) {
+        const nextSlideStash = { ...slideStash, [current.type]: structuredClone(current.content) };
+        delete nextSlideStash[nextType];
+        setState({
+          stashedContent: { ...state.stashedContent, [slideId]: nextSlideStash },
+        });
+      }
+      return changed;
+    },
     deleteSlide(slideId: string) {
-      const { draft, selectedSlideId } = getState();
+      const { draft, selectedSlideId, stashedContent } = getState();
       const index = draft.slides.findIndex((s) => s.slideId === slideId);
       const neighbour = draft.slides[index + 1] ?? draft.slides[index - 1];
       const deleted = applySlides((slides) => deleteSlide(slides, slideId), () => (selectedSlideId === slideId ? (neighbour?.slideId ?? null) : selectedSlideId));
       if (deleted) {
+        if (slideId in stashedContent) {
+          const restStash = { ...stashedContent };
+          delete restStash[slideId];
+          setState({ stashedContent: restStash });
+        }
         // A deleted slide must not stay in "show leaderboard after these questions".
         const { settings } = getState().draft;
         const { showAfterQuestions } = settings.leaderboard;
@@ -191,6 +220,7 @@ export function createDeckEditorStore(initial: ServerDeck, options: { canEdit?: 
       setState({
         saved: next, draft: snapshotOf(next), deckVersion: deck.deckVersion, status: deck.status ?? getState().status,
         selectedSlideId: next.slides.some((s) => s.slideId === selectedSlideId) ? selectedSlideId : (next.slides[0]?.slideId ?? null),
+        stashedContent: {},
         save: { state: "saved" },
       });
     },
@@ -200,6 +230,7 @@ export function createDeckEditorStore(initial: ServerDeck, options: { canEdit?: 
       setState({
         saved: next, draft: snapshotOf(next), deckVersion: deck.deckVersion, status: deck.status ?? getState().status,
         selectedSlideId: next.slides[0]?.slideId ?? null,
+        stashedContent: {},
         save: { state: "idle" },
       });
     },

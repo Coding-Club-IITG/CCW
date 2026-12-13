@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import {
   PULSE_DECK_LIMITS,
   PULSE_DELIVERY_MODES,
+  PULSE_SCORING_MODES,
+  type PulseScoringMode,
 } from "@/lib/pulse/constants";
 import type { PulseDelivery, PulseRegistration, PulseSettings, PulseSlide } from "@/lib/pulse/deckSchemas";
 
@@ -24,6 +26,10 @@ interface PulseSettingsPanelProps {
 const MODE_LABELS: Record<(typeof PULSE_DELIVERY_MODES)[number], string> = {
   "host-paced": "Host-paced",
   "participant-paced": "Participant-paced",
+};
+const SCORING_MODE_LABELS: Record<PulseScoringMode, string> = {
+  full: "Full points (100% for a correct answer)",
+  time_based: "Time-based (100% down to 50% at deadline)",
 };
 
 // The design-doc rules behind each option that a delivery mode rules out.

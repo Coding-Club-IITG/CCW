@@ -78,4 +78,9 @@ describe("scoreMcqAnswer", () => {
         for (const mode of ["full", "time_based"] as const)
           expect(scoreMcqAnswer({ mode, content: content(), selected, elapsedMs, limitMs: 20_000 })).toBeGreaterThanOrEqual(0);
   });
+
+  it("respects per-slide scoringMode overrides", () => {
+    expect(scoreMcqAnswer({ mode: "time_based", content: content({ scoringMode: "full" }), selected: [1], elapsedMs: 20_000, limitMs: 20_000 })).toBe(100);
+    expect(scoreMcqAnswer({ mode: "full", content: content({ scoringMode: "time_based" }), selected: [1], elapsedMs: 10_000, limitMs: 20_000 })).toBe(75);
+  });
 });

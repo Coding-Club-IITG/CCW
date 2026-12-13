@@ -16,7 +16,7 @@ afterEach(clearTestMongo);
 afterAll(stopTestMongo);
 
 describe("PulseQuiz deck persistence", () => {
-  it.each(["info", "mcq"])("preserves empty Phase 1 %s placeholders", async (type) => {
+  it.each(["info", "mcq", "qa"])("preserves empty Phase 1 %s placeholders", async (type) => {
     const quiz = new PulseQuiz({
       ownerId: id(), roomCode: "C9N4R5",
       slides: [{ slideId: "s1", order: 0, type, content: {} }],

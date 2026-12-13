@@ -7,7 +7,18 @@ import type { PulseSlide } from "@/lib/pulse/deckSchemas";
 
 import styles from "./PulseSlideSidebar.module.scss";
 
-export const SLIDE_TYPE_LABELS: Record<PulseSlideType, string> = { info: "Info", mcq: "MCQ" };
+export const SLIDE_TYPE_LABELS: Record<PulseSlideType, string> = { info: "Info", mcq: "MCQ", qa: "Q&A" };
+
+function slideSummary(slide: PulseSlide): string {
+  if (slide.type === "info") {
+    const line = slide.content.markdown.split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? "";
+    return line.replace(/^#+\s*/, "") || "Untitled info slide";
+  }
+  if (slide.type === "mcq") {
+    return slide.content.text.trim() || (slide.content.poll ? "Untitled poll" : "Untitled question");
+  }
+  return slide.content.anonymous ? "Anonymous Q&A" : "Named Q&A";
+}
 
 interface PulseSlideSidebarProps {
   slides: PulseSlide[];
@@ -28,7 +39,7 @@ export default function PulseSlideSidebar({
       <h2 className={styles.heading}>Slides</h2>
 
       {slides.length === 0 ? (
-        <p className={styles.empty}>No slides yet. Add an Info or MCQ slide to begin.</p>
+        <p className={styles.empty}>No slides yet. Add an Info, MCQ, or Q&A slide to begin.</p>
       ) : (
         <ol className={styles.list}>
           {slides.map((slide, index) => {
@@ -38,6 +49,7 @@ export default function PulseSlideSidebar({
                 <button type="button" className={styles.select} aria-current={selected ? "true" : undefined} onClick={() => onSelect(slide.slideId)}>
                   <span className={styles.index}>{index + 1}</span>
                   <span className={`${styles.badge} ${styles[slide.type]}`}>{SLIDE_TYPE_LABELS[slide.type]}</span>
+                  <span className={styles.summary}>{slideSummary(slide)}</span>
                 </button>
                 {!readOnly ? (
                   <span className={styles.actions}>
