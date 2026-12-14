@@ -4,7 +4,7 @@ import mongoose, {
   type InferSchemaType,
 } from "mongoose";
 import type { CampusIdentity } from "@/lib/auth/institute";
-import type { Organizer } from "@/lib/access/interviews";
+import { interviewLinkFilter, type Organizer } from "@/lib/access/interviews";
 import { AppResultError, type AppErrorCode } from "@/lib/api/result";
 import { auditedTransaction } from "@/lib/audit";
 import type { AuditAction, ProjectModuleName } from "@/lib/constants";
@@ -44,6 +44,7 @@ function organizerView(link: Link): OrganizerView {
   return {
     ...calendarInfo(link),
     id: link.id,
+    coordinatorVisible: link.coordinatorVisible,
     token: link.token,
     state: link.state,
     revision: link.revision,
@@ -119,20 +120,21 @@ export async function listMyInterviews(who: CampusIdentity) {
 
 export async function listLinks(organizer: Organizer) {
   await connectMongoDB();
-  const links = await InterviewLink.find({ scope: { $in: organizer.scopes } })
+  const links = await InterviewLink.find(interviewLinkFilter(organizer))
     .sort({ _id: -1 })
-    .select("title scope state")
+    .select("title scope state coordinatorVisible")
     .lean();
   return links.map((link) => ({
     id: String(link._id),
     title: link.title,
     scope: link.scope,
+    coordinatorVisible: link.coordinatorVisible,
     state: link.state,
   }));
 }
 function scopedQuery(organizer: Organizer, id: string) {
   if (!/^[a-f0-9]{24}$/.test(id)) missing();
-  return InterviewLink.findOne({ _id: id, scope: { $in: organizer.scopes } });
+  return InterviewLink.findOne({ _id: id, ...interviewLinkFilter(organizer) });
 }
 export async function readOrganizer(organizer: Organizer, id: string) {
   await connectMongoDB();
@@ -142,6 +144,7 @@ export async function readOrganizer(organizer: Organizer, id: string) {
 function auditSummary(link: Link) {
   return {
     scope: link.scope,
+    coordinatorVisible: link.coordinatorVisible,
     state: link.state,
     slotCount: link.slots.length,
     noteLength: link.note.length,
@@ -176,7 +179,9 @@ export async function createLink(
   return mongoose.connection.withSession((session) =>
     auditedTransaction(session, async () => {
       const link = new InterviewLink({
-        ...input,
+        title: input.title,
+        scope: input.scope,
+        coordinatorVisible: organizer.isSeniorCoordinator,
         token: randomBytes(24).toString("hex"),
       });
       await link.save({ session });

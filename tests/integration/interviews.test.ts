@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { interviewOrganizer } from "@/lib/access/interviews";
-import { PROJECT_MODULES } from "@/lib/constants";
+import { CURRENT_TENURE, PROJECT_MODULES } from "@/lib/constants";
 import {
   claimSchema,
   shiftSlots,
@@ -78,6 +78,15 @@ const user = {
 };
 const head = interviewOrganizer(user)!;
 const admin = interviewOrganizer({ ...user, access: "Admin" })!;
+function seniorCoordinator(id: string, module = "Design") {
+  return interviewOrganizer({
+    id,
+    name: "Senior Coordinator",
+    access: "Member",
+    tenure: CURRENT_TENURE,
+    roles: [{ module, position: "Senior Coordinator" }],
+  })!;
+}
 const student: CampusIdentity = {
   tenant: "tenant",
   subject: "student",
@@ -189,6 +198,61 @@ describe("interview scheduler", () => {
       claimSchema.safeParse({ ...claim(first.slots[0]), name: student.name })
         .success,
     ).toBe(false);
+  });
+
+  it("shares coordinator schedules only within the module and with its Heads and Admins", async () => {
+    const coordinator = seniorCoordinator("first");
+    const peer = seniorCoordinator("second");
+    const otherModule = seniorCoordinator("third", "Cybersecurity");
+    for (const scope of ["General", "Cybersecurity"] as const)
+      await expect(
+        createLink(coordinator, { title: "Out of scope", scope }),
+      ).rejects.toMatchObject({ detail: { code: "NOT_FOUND" } });
+
+    const { id } = await createLink(coordinator, {
+      title: "Design interviews",
+      scope: "Design",
+    });
+    await editLink(coordinator, id, 0, schedule);
+    await editLink(peer, id, 1, settings);
+    const published = await editLink(coordinator, id, 2, { kind: "publish" });
+    expect(published.coordinatorVisible).toBe(true);
+    await bookSlot(published.token, student, claim(published.slots[0]));
+    for (const viewer of [coordinator, peer, head, admin]) {
+      expect(await listLinks(viewer)).toEqual([
+        expect.objectContaining({ id }),
+      ]);
+      expect(rosterCsv(await readOrganizer(viewer, id))).toContain(
+        student.email,
+      );
+    }
+    expect(await listLinks(otherModule)).toEqual([]);
+    await expect(readOrganizer(otherModule, id)).rejects.toMatchObject({
+      detail: { code: "NOT_FOUND" },
+    });
+    await expect(editLink(otherModule, id, 3, settings)).rejects.toMatchObject({
+      detail: { code: "NOT_FOUND" },
+    });
+    await editLink(head, id, 3, { kind: "archive" });
+    expect((await readOrganizer(peer, id)).state).toBe("archived");
+  });
+
+  it("hides Head and Admin links even with a known ID in the same module", async () => {
+    const coordinator = seniorCoordinator("organizer");
+    const published = await fixture();
+    const draft = await createLink(admin, { title: "Admin", scope: "Design" });
+    expect(await listLinks(coordinator)).toEqual([]);
+    for (const { id } of [published, draft]) {
+      const view = await readOrganizer(head, id);
+      expect(view.coordinatorVisible).toBe(false);
+      await expect(readOrganizer(coordinator, id)).rejects.toMatchObject({
+        detail: { code: "NOT_FOUND" },
+      });
+      await expect(
+        editLink(coordinator, id, view.revision, settings),
+      ).rejects.toMatchObject({ detail: { code: "NOT_FOUND" } });
+      expect(await readOrganizer(admin, id)).toEqual(view);
+    }
   });
 
   it("rolls back a privileged change when MongoDB rejects its audit entry", async () => {

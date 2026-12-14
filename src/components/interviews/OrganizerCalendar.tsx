@@ -163,7 +163,8 @@ export default function OrganizerCalendar({
       <header className={styles.heading}>
         <div>
           <div className={styles.meta}>
-            {view.scope}{" "}
+            {view.scope}
+            {view.coordinatorVisible && " · Shared with Senior Coordinators"}
             <span className={styles.state} data-state={view.state}>
               {view.state}
             </span>

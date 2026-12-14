@@ -11,6 +11,7 @@ type InterviewLinkRecord = Pick<
   OrganizerView,
   "title" | "scope" | "state" | "token" | "revision" | "note"
 > & {
+  coordinatorVisible: boolean;
   freeze: Date | null;
   slots: (Slot & { booking: Booking | null })[];
   version: number;
@@ -43,6 +44,7 @@ const schema = new Schema<InterviewLinkRecord>(
   {
     title: requiredText,
     scope: { ...requiredText, enum: PROJECT_MODULES, index: true },
+    coordinatorVisible: { type: Boolean, required: true, immutable: true },
     token: { ...requiredText, unique: true },
     state: { ...requiredText, enum: INTERVIEW_STATES, default: "draft" },
     freeze: { type: Date, default: null },

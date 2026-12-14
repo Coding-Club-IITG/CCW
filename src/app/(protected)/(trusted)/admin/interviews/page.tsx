@@ -12,7 +12,11 @@ export default async function Interviews() {
   const links = await listLinks(organizer);
   return (
     <>
-      <BackLink href="/admin" label="Administration" />
+      {organizer.isSeniorCoordinator ? (
+        <BackLink href="/internal/dashboard" label="Member Dashboard" />
+      ) : (
+        <BackLink href="/admin" label="Administration" />
+      )}
       <header className={styles.heading}>
         <h1>Interview Scheduler</h1>
         <CreateLink scopes={organizer.scopes} />
@@ -28,7 +32,11 @@ export default async function Interviews() {
               <li key={link.id}>
                 <Link href={"/admin/interviews/" + link.id}>
                   <div>
-                    <span className={styles.meta}>{link.scope}</span>
+                    <span className={styles.meta}>
+                      {link.scope}
+                      {link.coordinatorVisible &&
+                        " · Shared with Senior Coordinators"}
+                    </span>
                     <strong>{link.title}</strong>
                   </div>
                   <span className={styles.state} data-state={link.state}>

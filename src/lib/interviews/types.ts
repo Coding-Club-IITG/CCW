@@ -36,6 +36,7 @@ export type ParticipantView = CalendarInfo & {
 };
 export type OrganizerView = CalendarInfo & {
   id: string;
+  coordinatorVisible: boolean;
   token: string;
   state: (typeof INTERVIEW_STATES)[number];
   revision: number;

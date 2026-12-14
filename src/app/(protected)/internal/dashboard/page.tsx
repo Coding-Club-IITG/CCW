@@ -17,6 +17,7 @@ import {
 import { auth } from "@/lib/auth/server";
 import { getSiteAnnouncement } from "@/lib/announcements";
 import { connectMongoDB } from "@/lib/db/mongodb";
+import { interviewOrganizer } from "@/lib/access/interviews";
 import { isHead } from "@/lib/access/roles";
 import { getDisplayName } from "@/lib/users/identity";
 
@@ -91,6 +92,14 @@ export default async function DashboardPage() {
           description="See general and module events, agendas, and meeting minutes."
           icon={<CalendarDays size={18} />}
         />
+        {interviewOrganizer(user)?.isSeniorCoordinator && (
+          <LinkCard
+            href="/admin/interviews"
+            title="Interview Scheduler"
+            description="Plan interview times and manage candidate rosters for your module."
+            icon={<CalendarDays size={18} />}
+          />
+        )}
         <LinkCard
           href="/internal/files"
           title="File Sharing"
