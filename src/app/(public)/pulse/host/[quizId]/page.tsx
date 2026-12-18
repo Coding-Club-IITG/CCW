@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { QRCodeSVG } from "qrcode.react";
 
 import PulseCoHostPanel from "@/components/pulse/PulseCoHostPanel";
 import PulseSignInPrompt from "@/components/pulse/PulseSignInPrompt";
@@ -66,6 +67,8 @@ export default async function PulseHostQuizPage({
   const quiz = result.data;
   const statusLabel = PULSE_STATUS_LABELS[quiz.status] ?? quiz.status;
   const roleLabel = quiz.accessRole === "owner" ? "Owner" : "Co-host";
+  const joinUrl = new URL("/pulse", webEnv.BASE_URL);
+  joinUrl.searchParams.set("code", quiz.roomCode);
 
   return (
     <div className={styles.page}>
@@ -112,6 +115,20 @@ export default async function PulseHostQuizPage({
             <dt>Status</dt>
             <dd>{statusLabel}</dd>
           </dl>
+          <div className={styles.joinCode}>
+            <h3 className={styles.cardHeading}>Join Link</h3>
+            <a className={styles.joinLink} href={joinUrl.href}>
+              {joinUrl.href}
+            </a>
+            <QRCodeSVG
+              className={styles.joinQr}
+              value={joinUrl.href}
+              size={240}
+              level="M"
+              marginSize={4}
+              title={`Scan to join Pulse room ${quiz.roomCode}`}
+            />
+          </div>
           <div className={styles.actionRow}>
             {quiz.accessRole !== "admin" ? (
               <Link
