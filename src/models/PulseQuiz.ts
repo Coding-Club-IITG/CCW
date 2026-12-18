@@ -17,7 +17,10 @@ import {
   type PulseQuizStatus,
 } from "@/lib/pulse/constants";
 import { pulseConfigSchema, pulseSlideSchema } from "@/lib/pulse/deckSchemas";
-import { guardPulseQuizUpdate, pulseQuizSaveViolations } from "@/lib/pulse/lifecycle";
+import {
+  guardPulseQuizUpdate,
+  pulseQuizSaveViolations,
+} from "@/lib/pulse/lifecycle";
 
 const { Schema } = mongoose;
 const { ObjectId, Mixed } = Schema.Types;
@@ -46,7 +49,10 @@ const SlideSchema = new Schema(
       type: Number,
       required: true,
       min: 0,
-      validate: { validator: Number.isInteger, message: "Slide order must be a whole number." },
+      validate: {
+        validator: Number.isInteger,
+        message: "Slide order must be a whole number.",
+      },
     },
     type: { type: String, enum: PULSE_SLIDE_TYPES, required: true },
     content: { type: Mixed, default: {} },
@@ -96,7 +102,11 @@ const DeliverySchema = new Schema(
       enum: PULSE_NAVIGATION_MODES,
       default: "sequential",
     },
-    displayMode: { type: String, enum: PULSE_DISPLAY_MODES, default: "full-prompt" },
+    displayMode: {
+      type: String,
+      enum: PULSE_DISPLAY_MODES,
+      default: "full-prompt",
+    },
   },
   { _id: false },
 );
@@ -124,12 +134,19 @@ const SettingsSchema = new Schema(
         type: Number,
         min: 1,
         default: 3600,
-        validate: { validator: Number.isInteger, message: "Duration must be a whole number of seconds." },
+        validate: {
+          validator: Number.isInteger,
+          message: "Duration must be a whole number of seconds.",
+        },
       },
       perQuestionEnabled: { type: Boolean, default: true },
     },
     scoring: {
-      mode: { type: String, enum: PULSE_SCORING_MODES, default: PULSE_DEFAULT_SCORING_MODE },
+      mode: {
+        type: String,
+        enum: PULSE_SCORING_MODES,
+        default: PULSE_DEFAULT_SCORING_MODE,
+      },
     },
     reveal: {
       showCorrectAnswer: { type: Boolean, default: false },
@@ -179,14 +196,25 @@ const LifecycleTimestampsSchema = new Schema(
 function validateSlides(slides: unknown[]): boolean {
   const seen = new Set<string>();
   for (const slide of slides) {
-    const plain = (slide as { toObject?: (options: { minimize: boolean }) => Record<string, unknown> }).toObject?.({ minimize: false }) ??
-      (slide as Record<string, unknown>);
+    const plain =
+      (
+        slide as {
+          toObject?: (options: {
+            minimize: boolean;
+          }) => Record<string, unknown>;
+        }
+      ).toObject?.({ minimize: false }) ?? (slide as Record<string, unknown>);
     const slideId = String(plain.slideId ?? "");
     if (seen.has(slideId)) return false;
     seen.add(slideId);
     const content = plain.content;
-    if (content !== null && typeof content === "object" &&
-      Object.getPrototypeOf(content) === Object.prototype && Object.keys(content).length === 0) continue;
+    if (
+      content !== null &&
+      typeof content === "object" &&
+      Object.getPrototypeOf(content) === Object.prototype &&
+      Object.keys(content).length === 0
+    )
+      continue;
     if (!pulseSlideSchema.safeParse(plain).success) return false;
   }
   return true;
@@ -225,7 +253,10 @@ const PulseQuizSchema = new Schema(
     slides: {
       type: [SlideSchema],
       default: [],
-      validate: { validator: validateSlides, message: "The deck has invalid slides." },
+      validate: {
+        validator: validateSlides,
+        message: "The deck has invalid slides.",
+      },
     },
     // Incremented by every successful whole-deck save (optimistic concurrency).
     // Phase 1 documents lack it and are read as 0.
@@ -258,17 +289,23 @@ PulseQuizSchema.pre("validate", function () {
     nextStatus: this.status,
     modifiedPaths: this.modifiedPaths().filter((path) => !path.includes(".")),
   });
-  for (const [path, message] of Object.entries(violations)) this.invalidate(path, message);
+  for (const [path, message] of Object.entries(violations))
+    this.invalidate(path, message);
 });
 
 // Query writes can't see the stored status, so the filter is narrowed instead: a write
 // that would edit a locked deck or make an illegal status change matches nothing.
-PulseQuizSchema.pre(["updateOne", "updateMany", "findOneAndUpdate"], function () {
-  this.setQuery(guardPulseQuizUpdate(this.getFilter(), this.getUpdate()));
-});
+PulseQuizSchema.pre(
+  ["updateOne", "updateMany", "findOneAndUpdate"],
+  function () {
+    this.setQuery(guardPulseQuizUpdate(this.getFilter(), this.getUpdate()));
+  },
+);
 // Whole-document replacement would bypass both rules.
 PulseQuizSchema.pre(["replaceOne", "findOneAndReplace"], function () {
-  throw new Error("PulseQuiz documents must be changed with update operators so lifecycle locks are enforced.");
+  throw new Error(
+    "PulseQuiz documents must be changed with update operators so lifecycle locks are enforced.",
+  );
 });
 
 PulseQuizSchema.pre("validate", function () {
@@ -277,8 +314,14 @@ PulseQuizSchema.pre("validate", function () {
     this.invalidate("hostAssignments", "A quiz requires one owner.");
   const emails = this.hostAssignments.map((host) => host.email);
   if (new Set(emails).size !== emails.length)
-    this.invalidate("hostAssignments", "Duplicate host emails are not allowed.");
-  if (owners[0]?.userId && owners[0].userId.toString() !== this.ownerId?.toString())
+    this.invalidate(
+      "hostAssignments",
+      "Duplicate host emails are not allowed.",
+    );
+  if (
+    owners[0]?.userId &&
+    owners[0].userId.toString() !== this.ownerId?.toString()
+  )
     this.invalidate("ownerId", "Owner ID must match the owner assignment.");
   // Same compatibility rules as the deck editor (delivery, registration, timers,
   // scoring). Only re-checked when that configuration changes, so unrelated saves
@@ -312,7 +355,9 @@ PulseQuizSchema.index({ coHostIds: 1 });
 PulseQuizSchema.index({ "schedule.scheduledAt": 1 });
 PulseQuizSchema.index({ status: 1, "schedule.scheduledAt": 1 });
 
-export type PulseQuizRecord = mongoose.InferSchemaType<typeof PulseQuizSchema> & {
+export type PulseQuizRecord = mongoose.InferSchemaType<
+  typeof PulseQuizSchema
+> & {
   status: PulseQuizStatus;
   createdAt: Date;
   updatedAt: Date;

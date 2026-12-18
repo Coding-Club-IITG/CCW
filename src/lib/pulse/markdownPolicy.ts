@@ -51,10 +51,19 @@ const WINDOWS_DRIVE = /^[a-zA-Z]:[\\/]/;
 const HAS_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
 /** Returns true when `rawUrl` is a safe internal reference or approved external link/asset. */
-export function isSafePulseUrl(rawUrl: string, kind: "link" | "image" = "link"): boolean {
+export function isSafePulseUrl(
+  rawUrl: string,
+  kind: "link" | "image" = "link",
+): boolean {
   const url = rawUrl.trim();
   if (!url || CONTROL_CHARS.test(url)) return false;
-  if (WINDOWS_DRIVE.test(url) || url.startsWith("\\") || url.startsWith("//") || url.startsWith("/\\")) return false;
+  if (
+    WINDOWS_DRIVE.test(url) ||
+    url.startsWith("\\") ||
+    url.startsWith("//") ||
+    url.startsWith("/\\")
+  )
+    return false;
 
   if (url.startsWith("#")) return kind === "link";
   if (url.startsWith("/")) return !url.includes("\\");
@@ -63,15 +72,23 @@ export function isSafePulseUrl(rawUrl: string, kind: "link" | "image" = "link"):
   try {
     const parsed = new URL(url);
     if (parsed.username !== "" || parsed.password !== "") return false;
-    if (kind === "image") return parsed.protocol === "https:" || parsed.protocol === "http:";
-    return parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:";
+    if (kind === "image")
+      return parsed.protocol === "https:" || parsed.protocol === "http:";
+    return (
+      parsed.protocol === "https:" ||
+      parsed.protocol === "http:" ||
+      parsed.protocol === "mailto:"
+    );
   } catch {
     return false;
   }
 }
 
 /** Sanitizes a URL for `react-markdown`'s `urlTransform`; unsafe URLs become `""`. */
-export function sanitizePulseUrl(rawUrl: string, kind: "link" | "image" = "link"): string {
+export function sanitizePulseUrl(
+  rawUrl: string,
+  kind: "link" | "image" = "link",
+): string {
   return isSafePulseUrl(rawUrl, kind) ? rawUrl.trim() : "";
 }
 
@@ -91,7 +108,10 @@ function measureAndCheck(
   state: { maxDepth: number; unsafeLink: boolean; unsafeImage: boolean },
 ) {
   if (depth > state.maxDepth) state.maxDepth = depth;
-  if ((node.type === "link" || node.type === "definition") && typeof node.url === "string") {
+  if (
+    (node.type === "link" || node.type === "definition") &&
+    typeof node.url === "string"
+  ) {
     if (!isSafePulseUrl(node.url, "link")) state.unsafeLink = true;
   }
   if (node.type === "image" && typeof node.url === "string") {
@@ -113,19 +133,27 @@ export function inspectPulseMarkdown(
     errors.push("Add some content.");
   }
   if (markdown.length > PULSE_MARKDOWN_MAX_LENGTH) {
-    errors.push(`Content can be at most ${PULSE_MARKDOWN_MAX_LENGTH.toLocaleString()} characters.`);
+    errors.push(
+      `Content can be at most ${PULSE_MARKDOWN_MAX_LENGTH.toLocaleString()} characters.`,
+    );
   }
   const tree = fromMarkdown(markdown) as MdastNode;
   const state = { maxDepth: 1, unsafeLink: false, unsafeImage: false };
   measureAndCheck(tree, 1, state);
   if (state.maxDepth > PULSE_MARKDOWN_MAX_DEPTH) {
-    errors.push(`Markdown nesting is too deep (maximum ${PULSE_MARKDOWN_MAX_DEPTH} levels).`);
+    errors.push(
+      `Markdown nesting is too deep (maximum ${PULSE_MARKDOWN_MAX_DEPTH} levels).`,
+    );
   }
   if (state.unsafeLink) {
-    errors.push("Links must use https, http, mailto, or an internal / path without credentials.");
+    errors.push(
+      "Links must use https, http, mailto, or an internal / path without credentials.",
+    );
   }
   if (state.unsafeImage) {
-    errors.push("Images must use https, http, or an internal / path without credentials.");
+    errors.push(
+      "Images must use https, http, or an internal / path without credentials.",
+    );
   }
   return { errors, maxDepth: state.maxDepth };
 }
@@ -140,7 +168,9 @@ export function validatePulseMarkdown(
 function filterAllowedNodes(node: MdastNode): void {
   if (!Array.isArray(node.children)) return;
   node.children = node.children.filter(
-    (child) => typeof child.type === "string" && PULSE_ALLOWED_MDAST_NODE_TYPES.has(child.type),
+    (child) =>
+      typeof child.type === "string" &&
+      PULSE_ALLOWED_MDAST_NODE_TYPES.has(child.type),
   );
   for (const child of node.children) {
     filterAllowedNodes(child);

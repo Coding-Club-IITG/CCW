@@ -1,4 +1,7 @@
-import { PULSE_TIME_BASED_MIN_PERCENT, type PulseScoringMode } from "@/lib/pulse/constants";
+import {
+  PULSE_TIME_BASED_MIN_PERCENT,
+  type PulseScoringMode,
+} from "@/lib/pulse/constants";
 import type { PulseSlide } from "@/lib/pulse/deckSchemas";
 
 // Pure scoring for MCQ slides (no I/O, no clock): the caller passes the elapsed time.
@@ -17,10 +20,16 @@ import type { PulseSlide } from "@/lib/pulse/deckSchemas";
 type McqContent = Extract<PulseSlide, { type: "mcq" }>["content"];
 
 /** A choice is correct only when the selected set equals the correct set exactly. */
-export function isCorrectAnswer(content: Pick<McqContent, "correctOptions" | "poll">, selected: readonly number[]): boolean {
+export function isCorrectAnswer(
+  content: Pick<McqContent, "correctOptions" | "poll">,
+  selected: readonly number[],
+): boolean {
   if (content.poll || content.correctOptions.length === 0) return false;
   const chosen = new Set(selected);
-  return chosen.size === content.correctOptions.length && content.correctOptions.every((option) => chosen.has(option));
+  return (
+    chosen.size === content.correctOptions.length &&
+    content.correctOptions.every((option) => chosen.has(option))
+  );
 }
 
 /**
@@ -28,16 +37,27 @@ export function isCorrectAnswer(content: Pick<McqContent, "correctOptions" | "po
  * computed with one integer rounding. Elapsed time is clamped to [0, limit], so an answer
  * accepted at or after the deadline earns the 50% floor, never less.
  */
-export function timeBasedScore(points: number, elapsedMs: number, limitMs: number): number {
-  if (!(limitMs > 0)) return Math.round((points * PULSE_TIME_BASED_MIN_PERCENT) / 100);
-  const elapsed = Math.min(Math.max(Number.isFinite(elapsedMs) ? elapsedMs : limitMs, 0), limitMs);
+export function timeBasedScore(
+  points: number,
+  elapsedMs: number,
+  limitMs: number,
+): number {
+  if (!(limitMs > 0))
+    return Math.round((points * PULSE_TIME_BASED_MIN_PERCENT) / 100);
+  const elapsed = Math.min(
+    Math.max(Number.isFinite(elapsedMs) ? elapsedMs : limitMs, 0),
+    limitMs,
+  );
   const remaining = limitMs - elapsed;
   return Math.round((points * (limitMs + remaining)) / (2 * limitMs));
 }
 
 export function scoreMcqAnswer(input: {
   mode: PulseScoringMode;
-  content: Pick<McqContent, "correctOptions" | "poll" | "points" | "scoringMode">;
+  content: Pick<
+    McqContent,
+    "correctOptions" | "poll" | "points" | "scoringMode"
+  >;
   selected: readonly number[];
   /** Time since the question opened. Used by `time_based` only. */
   elapsedMs?: number;
@@ -47,6 +67,11 @@ export function scoreMcqAnswer(input: {
   const { mode, content, selected } = input;
   if (!isCorrectAnswer(content, selected)) return 0;
   const effectiveMode = content.scoringMode ?? mode;
-  if (effectiveMode === "time_based") return timeBasedScore(content.points, input.elapsedMs ?? 0, input.limitMs ?? 0);
+  if (effectiveMode === "time_based")
+    return timeBasedScore(
+      content.points,
+      input.elapsedMs ?? 0,
+      input.limitMs ?? 0,
+    );
   return content.points;
 }

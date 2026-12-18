@@ -22,7 +22,10 @@ export const PULSE_DELIVERY_MODES = [
 export const PULSE_NAVIGATION_MODES = ["sequential", "free"] as const;
 export const PULSE_SLIDE_TYPES = ["info", "mcq", "qa"] as const;
 export type PulseSlideType = (typeof PULSE_SLIDE_TYPES)[number];
-export const PULSE_DISPLAY_MODES = ["full-prompt", "answer-controller"] as const;
+export const PULSE_DISPLAY_MODES = [
+  "full-prompt",
+  "answer-controller",
+] as const;
 
 /**
  * Scoring modes, chosen once per quiz in `settings.scoring.mode`:
@@ -50,7 +53,9 @@ export function isPulseQuizEditable(status: PulseQuizStatus): boolean {
  * `draft` or `scheduled`, so once the lobby opens the deck and gameplay configuration
  * can never become editable again. Every other status change is rejected.
  */
-export const PULSE_STATUS_TRANSITIONS: Readonly<Record<PulseQuizStatus, readonly PulseQuizStatus[]>> = {
+export const PULSE_STATUS_TRANSITIONS: Readonly<
+  Record<PulseQuizStatus, readonly PulseQuizStatus[]>
+> = {
   draft: ["scheduled", "cancelled"],
   scheduled: ["lobby_open", "cancelled"],
   lobby_open: ["live"],
@@ -61,16 +66,27 @@ export const PULSE_STATUS_TRANSITIONS: Readonly<Record<PulseQuizStatus, readonly
   cancelled: ["archived"],
   archived: [],
 };
-export function canTransitionPulseQuiz(from: PulseQuizStatus, to: PulseQuizStatus): boolean {
+export function canTransitionPulseQuiz(
+  from: PulseQuizStatus,
+  to: PulseQuizStatus,
+): boolean {
   return PULSE_STATUS_TRANSITIONS[from].includes(to);
 }
 /** Statuses a quiz may be in immediately before moving to `to`. */
-export function pulseStatusPredecessors(to: PulseQuizStatus): PulseQuizStatus[] {
+export function pulseStatusPredecessors(
+  to: PulseQuizStatus,
+): PulseQuizStatus[] {
   return PULSE_QUIZ_STATUSES.filter((from) => canTransitionPulseQuiz(from, to));
 }
 
 /** Stored paths frozen once the lobby opens: the deck and the gameplay configuration. */
-export const PULSE_LOCKED_CONFIG_PATHS = ["slides", "delivery", "registration", "settings", "deckVersion"] as const;
+export const PULSE_LOCKED_CONFIG_PATHS = [
+  "slides",
+  "delivery",
+  "registration",
+  "settings",
+  "deckVersion",
+] as const;
 
 // Deck rules. maxParticipants is the design docs' "up to 500 participants"; a choice
 // question needs at least two options; the 5-second question timer floor was specified
@@ -115,6 +131,7 @@ export const PULSE_AUDIT_EVENT_TYPES = [
   "host.removed",
   "host.linked",
   "deck.saved",
+  "lobby.opened",
 ] as const;
 export type PulseAuditEventType = (typeof PULSE_AUDIT_EVENT_TYPES)[number];
 
@@ -135,15 +152,15 @@ export const PULSE_AUDIT_FORBIDDEN_METADATA_KEY =
 
 /** Sentence-case labels for each quiz status, suitable for UI badges. */
 export const PULSE_STATUS_LABELS: Record<PulseQuizStatus, string> = {
-  draft:              "Draft",
-  scheduled:          "Scheduled",
-  lobby_open:         "Lobby open",
-  live:               "Live",
-  paused:             "Paused",
+  draft: "Draft",
+  scheduled: "Scheduled",
+  lobby_open: "Lobby open",
+  live: "Live",
+  paused: "Paused",
   interaction_locked: "Interaction locked",
-  completed:          "Completed",
-  cancelled:          "Cancelled",
-  archived:           "Archived",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  archived: "Archived",
 };
 
 /* ---------- Error messages ---------- */

@@ -41,10 +41,14 @@ describe("PulseQuiz", () => {
 
   it("requires an owner and roomCode", async () => {
     await expect(new PulseQuiz({}).validate()).rejects.toThrow();
-    await expect(new PulseQuiz({ roomCode: "A7K9P2" }).validate()).rejects.toThrow();
+    await expect(
+      new PulseQuiz({ roomCode: "A7K9P2" }).validate(),
+    ).rejects.toThrow();
     const pending = new PulseQuiz({
       roomCode: "A7K9P2",
-      hostAssignments: [{ email: "host@iitg.ac.in", role: "owner", assignedBy: id() }],
+      hostAssignments: [
+        { email: "host@iitg.ac.in", role: "owner", assignedBy: id() },
+      ],
     });
     await expect(pending.validate()).resolves.toBeUndefined();
     expect(pending.ownerId).toBeNull();
@@ -56,7 +60,8 @@ describe("PulseQuiz", () => {
       [owner, { ...owner, email: "other@iitg.ac.in" }],
       [owner, { ...owner, email: " HOST@iitg.ac.in ", role: "cohost" }],
       [{ ...owner, userId: id() }],
-    ]) await expect(minimal({ hostAssignments }).validate()).rejects.toThrow();
+    ])
+      await expect(minimal({ hostAssignments }).validate()).rejects.toThrow();
   });
 
   it("uppercases room codes and rejects malformed ones", async () => {
@@ -105,16 +110,30 @@ describe("PulseQuiz", () => {
     const quiz = minimal();
     await quiz.validate();
     expect(quiz.settings?.scoring?.mode).toBe("full");
-    await expect(minimal({ settings: { scoring: { mode: "time_based" } } }).validate()).resolves.toBeUndefined();
-    await expect(minimal({ settings: { scoring: { mode: "speed_sensitive" } } }).validate()).rejects.toThrow();
+    await expect(
+      minimal({ settings: { scoring: { mode: "time_based" } } }).validate(),
+    ).resolves.toBeUndefined();
+    await expect(
+      minimal({
+        settings: { scoring: { mode: "speed_sensitive" } },
+      }).validate(),
+    ).rejects.toThrow();
   });
 
   it("rejects time-based scoring without a timer to measure against", async () => {
-    const hostPaced = minimal({ settings: { timer: { perQuestionEnabled: false }, scoring: { mode: "time_based" } } });
+    const hostPaced = minimal({
+      settings: {
+        timer: { perQuestionEnabled: false },
+        scoring: { mode: "time_based" },
+      },
+    });
     await expect(hostPaced.validate()).rejects.toThrow(/per-question timers/i);
     const participantPaced = minimal({
       delivery: { mode: "participant-paced" },
-      settings: { timer: { perQuestionEnabled: false, overallEnabled: false }, scoring: { mode: "time_based" } },
+      settings: {
+        timer: { perQuestionEnabled: false, overallEnabled: false },
+        scoring: { mode: "time_based" },
+      },
     });
     await expect(participantPaced.validate()).rejects.toThrow(/overall timer/i);
   });
@@ -122,28 +141,78 @@ describe("PulseQuiz", () => {
   it("applies the editor's configuration rules to every write", async () => {
     for (const extra of [
       { delivery: { mode: "host-paced", navigation: "free" } },
-      { delivery: { mode: "participant-paced", displayMode: "answer-controller", navigation: "free" }, settings: { timer: { perQuestionEnabled: false } } },
+      {
+        delivery: {
+          mode: "participant-paced",
+          displayMode: "answer-controller",
+          navigation: "free",
+        },
+        settings: { timer: { perQuestionEnabled: false } },
+      },
       { delivery: { displayMode: "projector" } },
       { registration: { allowGuests: true } },
       { registration: { maxParticipants: 501 } },
       { settings: { timer: { overallDurationSeconds: 1.5 } } },
-    ]) await expect(minimal(extra).validate()).rejects.toThrow();
+    ])
+      await expect(minimal(extra).validate()).rejects.toThrow();
   });
 
   it("validates slides: typed content, unique IDs, whole-number order", async () => {
-    const mcq = { text: "2+2?", options: ["3", "4"], correctOptions: [1], multipleAnswers: false, poll: false, points: 100, timerSeconds: null };
-    const info = { slideId: "s1", order: 0, type: "info", content: { markdown: "# Hi" } };
+    const mcq = {
+      text: "2+2?",
+      options: ["3", "4"],
+      correctOptions: [1],
+      multipleAnswers: false,
+      poll: false,
+      points: 100,
+      timerSeconds: null,
+    };
+    const info = {
+      slideId: "s1",
+      order: 0,
+      type: "info",
+      content: { markdown: "# Hi" },
+    };
     const good = [info, { slideId: "s2", order: 1, type: "mcq", content: mcq }];
     await expect(minimal({ slides: good }).validate()).resolves.toBeUndefined();
 
     for (const slides of [
       [info, { ...info, order: 1 }],
       [{ ...info, order: 0.5 }],
-      [{ slideId: "s2", order: 0, type: "mcq", content: { ...mcq, correctOptions: [9] } }],
-      [{ slideId: "s2", order: 0, type: "mcq", content: { ...mcq, points: 101 } }],
-      [{ slideId: "s2", order: 0, type: "mcq", content: { text: "No options" } }],
-      [{ slideId: "s1", order: 0, type: "info", content: { markdown: "ok", extra: true } }],
-    ]) await expect(minimal({ slides }).validate()).rejects.toThrow();
+      [
+        {
+          slideId: "s2",
+          order: 0,
+          type: "mcq",
+          content: { ...mcq, correctOptions: [9] },
+        },
+      ],
+      [
+        {
+          slideId: "s2",
+          order: 0,
+          type: "mcq",
+          content: { ...mcq, points: 101 },
+        },
+      ],
+      [
+        {
+          slideId: "s2",
+          order: 0,
+          type: "mcq",
+          content: { text: "No options" },
+        },
+      ],
+      [
+        {
+          slideId: "s1",
+          order: 0,
+          type: "info",
+          content: { markdown: "ok", extra: true },
+        },
+      ],
+    ])
+      await expect(minimal({ slides }).validate()).rejects.toThrow();
   });
 
   it("keeps Phase 1 placeholder slides with empty content valid", async () => {
@@ -190,16 +259,34 @@ describe("PulseQuiz", () => {
   });
 
   describe("lifecycle fence", () => {
-    const stored = (status: string) => PulseQuiz.hydrate({
-      _id: id(), ownerId: id(), roomCode: "A7K9P2", status, hostAssignments: [], coHostIds: [], slides: [],
-    });
+    const stored = (status: string) =>
+      PulseQuiz.hydrate({
+        _id: id(),
+        ownerId: id(),
+        roomCode: "A7K9P2",
+        status,
+        hostAssignments: [],
+        coHostIds: [],
+        slides: [],
+      });
 
     it("rejects deck and configuration edits once the lobby has opened", async () => {
       const quiz = stored("lobby_open");
       quiz.set("settings.reveal.showCorrectAnswer", true);
-      quiz.set("slides", [{ slideId: "s1", order: 0, type: "info", content: { markdown: "Late" } }]);
-      const error = await quiz.validate().catch((e: mongoose.Error.ValidationError) => e);
-      expect(Object.keys((error as mongoose.Error.ValidationError).errors).sort()).toEqual(["settings", "slides"]);
+      quiz.set("slides", [
+        {
+          slideId: "s1",
+          order: 0,
+          type: "info",
+          content: { markdown: "Late" },
+        },
+      ]);
+      const error = await quiz
+        .validate()
+        .catch((e: mongoose.Error.ValidationError) => e);
+      expect(
+        Object.keys((error as mongoose.Error.ValidationError).errors).sort(),
+      ).toEqual(["settings", "slides"]);
     });
 
     it("still allows unrelated changes after the lobby opens", async () => {
@@ -218,7 +305,9 @@ describe("PulseQuiz", () => {
     it("rejects status changes outside the transition table", async () => {
       const quiz = stored("draft");
       quiz.set("status", "lobby_open");
-      await expect(quiz.validate()).rejects.toThrow("can't move from draft to lobby_open");
+      await expect(quiz.validate()).rejects.toThrow(
+        "can't move from draft to lobby_open",
+      );
       const reopened = stored("completed");
       reopened.set("status", "scheduled");
       await expect(reopened.validate()).rejects.toThrow();
@@ -232,15 +321,27 @@ describe("PulseQuiz", () => {
 
     it("narrows query updates so a locked deck can't be written", async () => {
       const filter = { _id: id() };
-      const native = vi.spyOn(PulseQuiz.collection, "updateOne").mockResolvedValue({
-        acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 0, upsertedId: null,
-      } as never);
-      await PulseQuiz.updateOne(filter, { $set: { "settings.reveal.showCorrectAnswer": true } });
-      expect(native.mock.calls[0][0]).toEqual({ $and: [filter, { status: { $in: ["draft", "scheduled"] } }] });
+      const native = vi
+        .spyOn(PulseQuiz.collection, "updateOne")
+        .mockResolvedValue({
+          acknowledged: true,
+          matchedCount: 0,
+          modifiedCount: 0,
+          upsertedCount: 0,
+          upsertedId: null,
+        } as never);
+      await PulseQuiz.updateOne(filter, {
+        $set: { "settings.reveal.showCorrectAnswer": true },
+      });
+      expect(native.mock.calls[0][0]).toEqual({
+        $and: [filter, { status: { $in: ["draft", "scheduled"] } }],
+      });
     });
 
     it("refuses whole-document replacement", async () => {
-      await expect(PulseQuiz.replaceOne({ _id: id() }, { title: "x" })).rejects.toThrow("update operators");
+      await expect(
+        PulseQuiz.replaceOne({ _id: id() }, { title: "x" }),
+      ).rejects.toThrow("update operators");
     });
   });
 });

@@ -12,12 +12,13 @@ import { webEnv } from "@/lib/env/web";
 import PulseQuiz from "@/models/PulseQuiz";
 
 export type PulseErrorCode =
-  | "PULSE_QUIZ_NOT_FOUND"
-  | "PULSE_NOT_HOST"
-  | "PULSE_NOT_AUTHORIZED";
+  "PULSE_QUIZ_NOT_FOUND" | "PULSE_NOT_HOST" | "PULSE_NOT_AUTHORIZED";
 
 export class PulseError extends Error {
-  constructor(public readonly code: PulseErrorCode, message: string) {
+  constructor(
+    public readonly code: PulseErrorCode,
+    message: string,
+  ) {
     super(message);
     this.name = "PulseError";
   }
@@ -31,9 +32,16 @@ export async function pulseRoute<T>(
   try {
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
       const origin = request.headers.get("origin");
-      if (!origin || ![webEnv.BASE_URL, ...webEnv.TRUSTED_ORIGINS].some(
-        (value) => new URL(value).origin === origin,
-      )) return jsonResult(err("PULSE_NOT_AUTHORIZED", "Request origin is not allowed."), { headers });
+      if (
+        !origin ||
+        ![webEnv.BASE_URL, ...webEnv.TRUSTED_ORIGINS].some(
+          (value) => new URL(value).origin === origin,
+        )
+      )
+        return jsonResult(
+          err("PULSE_NOT_AUTHORIZED", "Request origin is not allowed."),
+          { headers },
+        );
     }
     return jsonResult(await operation(), { headers });
   } catch (error) {
@@ -71,8 +79,9 @@ async function requireQuizAccess(
   if (!parsedId.ok) return parsedId;
 
   const { user } = session.data;
-  const instituteSession = session.data.session.authProvider === "microsoft"
-    && providerForEmail(user.email) === "microsoft";
+  const instituteSession =
+    session.data.session.authProvider === "microsoft" &&
+    providerForEmail(user.email) === "microsoft";
   // Link before reading so this request sees the newly assigned host IDs.
   await linkHostAssignmentsForUser({
     userId: user.id,
@@ -85,7 +94,10 @@ async function requireQuizAccess(
     return ok({ quiz, role: "admin" as const, userId: user.id });
   if (instituteSession && quiz.ownerId?.toString() === user.id)
     return ok({ quiz, role: "owner" as const, userId: user.id });
-  if (instituteSession && quiz.coHostIds.some((id) => id.toString() === user.id))
+  if (
+    instituteSession &&
+    quiz.coHostIds.some((id) => id.toString() === user.id)
+  )
     return ok({ quiz, role: "cohost" as const, userId: user.id });
   return err("PULSE_NOT_HOST", "No host assignment for this quiz.");
 }

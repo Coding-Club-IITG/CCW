@@ -4,13 +4,11 @@ import Link from "next/link";
 
 import PulseCoHostPanel from "@/components/pulse/PulseCoHostPanel";
 import PulseSignInPrompt from "@/components/pulse/PulseSignInPrompt";
+import PulseOpenLobbyButton from "@/components/pulse/PulseOpenLobbyButton";
 import BackLink from "@/components/shared/BackLink";
 import InlineNotice from "@/components/shared/InlineNotice";
 import { webEnv } from "@/lib/env/web";
-import {
-  PULSE_STATUS_LABELS,
-  pulseErrorMessage,
-} from "@/lib/pulse/constants";
+import { PULSE_STATUS_LABELS, pulseErrorMessage } from "@/lib/pulse/constants";
 import { getHostQuiz } from "@/lib/pulse/quizzes";
 
 import styles from "./PulseHostQuiz.module.scss";
@@ -28,10 +26,7 @@ export default async function PulseHostQuizPage({
   const { quizId } = await params;
 
   const req = new Request(
-    new URL(
-      `/api/pulse/host/${encodeURIComponent(quizId)}`,
-      webEnv.BASE_URL,
-    ),
+    new URL(`/api/pulse/host/${encodeURIComponent(quizId)}`, webEnv.BASE_URL),
     { headers: await headers() },
   );
 
@@ -112,21 +107,26 @@ export default async function PulseHostQuizPage({
             </dd>
 
             <dt>Owner Status</dt>
-            <dd>
-              {quiz.owner.linkedAt ? "Linked" : "Pending first sign-in"}
-            </dd>
+            <dd>{quiz.owner.linkedAt ? "Linked" : "Pending first sign-in"}</dd>
 
             <dt>Status</dt>
             <dd>{statusLabel}</dd>
           </dl>
-          {quiz.accessRole !== "admin" ? (
-            <Link
-              href={`/pulse/host/${encodeURIComponent(quiz.id)}/edit`}
-              className={styles.editLink}
-            >
-              Edit deck
-            </Link>
-          ) : null}
+          <div className={styles.actionRow}>
+            {quiz.accessRole !== "admin" ? (
+              <Link
+                href={`/pulse/host/${encodeURIComponent(quiz.id)}/edit`}
+                className={styles.editLink}
+              >
+                Edit deck
+              </Link>
+            ) : null}
+            <PulseOpenLobbyButton
+              quizId={quiz.id}
+              status={quiz.status}
+              accessRole={quiz.accessRole}
+            />
+          </div>
         </div>
 
         <PulseCoHostPanel

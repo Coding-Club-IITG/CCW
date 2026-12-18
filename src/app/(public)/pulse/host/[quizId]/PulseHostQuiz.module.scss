@@ -130,3 +130,10 @@
   width: fit-content;
   text-decoration: none;
 }
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}

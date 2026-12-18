@@ -6,14 +6,21 @@ import type { EditorLockDto } from "@/lib/pulse/editorLockApi";
 // Browser-side calls for the deck editor. A network failure becomes a normal AppResult
 // error so callers never treat a thrown fetch as success.
 
-const base = (quizId: string) => `/api/pulse/host/${encodeURIComponent(quizId)}`;
+const base = (quizId: string) =>
+  `/api/pulse/host/${encodeURIComponent(quizId)}`;
 
-async function call<T>(url: string, init: RequestInit = {}): Promise<AppResult<T>> {
+async function call<T>(
+  url: string,
+  init: RequestInit = {},
+): Promise<AppResult<T>> {
   try {
     const response = await fetch(url, {
       cache: "no-store",
       ...init,
-      headers: { ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
+      headers: {
+        ...(init.body ? { "content-type": "application/json" } : {}),
+        ...init.headers,
+      },
     });
     return await readAppResult<T>(response);
   } catch {
@@ -21,12 +28,23 @@ async function call<T>(url: string, init: RequestInit = {}): Promise<AppResult<T
   }
 }
 
-export const loadDeck = (quizId: string) => call<PulseDeckDto>(`${base(quizId)}/deck`);
+export const loadDeck = (quizId: string) =>
+  call<PulseDeckDto>(`${base(quizId)}/deck`);
 
-export const saveDeck = (quizId: string, body: SaveBody & { lockToken: string }) =>
-  call<PulseDeckDto>(`${base(quizId)}/deck`, { method: "PUT", body: JSON.stringify(body) });
+export const saveDeck = (
+  quizId: string,
+  body: SaveBody & { lockToken: string },
+) =>
+  call<PulseDeckDto>(`${base(quizId)}/deck`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
 
-export const acquireLock = (quizId: string) => call<EditorLockDto>(`${base(quizId)}/lock`, { method: "POST" });
+export const acquireLock = (quizId: string) =>
+  call<EditorLockDto>(`${base(quizId)}/lock`, { method: "POST" });
 
 export const releaseLock = (quizId: string, lockToken: string) =>
-  call<{ released: boolean }>(`${base(quizId)}/lock`, { method: "DELETE", body: JSON.stringify({ lockToken }) });
+  call<{ released: boolean }>(`${base(quizId)}/lock`, {
+    method: "DELETE",
+    body: JSON.stringify({ lockToken }),
+  });

@@ -43,7 +43,9 @@
   background: var(--surface);
   text-decoration: none;
   color: inherit;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 
   &:hover {
     border-color: var(--primary);
@@ -116,7 +118,11 @@
 }
 
 .cohostRole {
-  @include badge-chip(var(--surface-hover), var(--foreground-secondary), var(--border));
+  @include badge-chip(
+    var(--surface-hover),
+    var(--foreground-secondary),
+    var(--border)
+  );
   text-transform: capitalize;
 }
 

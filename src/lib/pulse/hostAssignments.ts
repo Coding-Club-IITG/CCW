@@ -12,7 +12,8 @@ export async function linkHostAssignmentsForUser(params: {
   authProvider: unknown;
 }): Promise<{ linkedCount: number }> {
   if (params.authProvider !== "microsoft") return { linkedCount: 0 };
-  if (!/^[a-f\d]{24}$/i.test(params.userId)) throw new Error("Invalid user ID.");
+  if (!/^[a-f\d]{24}$/i.test(params.userId))
+    throw new Error("Invalid user ID.");
   const email = normalizeEmail(params.email);
   if (providerForEmail(email) !== "microsoft") return { linkedCount: 0 };
   const user = await User.findById(params.userId).select("_id email").lean();
@@ -48,7 +49,9 @@ export async function linkHostAssignmentsForUser(params: {
               "hostAssignments.$.linkedAt": new Date(),
               ...(role === "owner" ? { ownerId: user._id } : {}),
             },
-            ...(role === "cohost" ? { $addToSet: { coHostIds: user._id } } : {}),
+            ...(role === "cohost"
+              ? { $addToSet: { coHostIds: user._id } }
+              : {}),
           },
           { session, runValidators: true },
         );

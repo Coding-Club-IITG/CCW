@@ -139,7 +139,8 @@ export const loginSwitchPlugin = {
             logger.warn("Google verification failed", {
               operation: "login_switch_verify",
               errorName: error instanceof Error ? error.name : "UnknownError",
-              errorMessage: error instanceof Error ? error.message : String(error),
+              errorMessage:
+                error instanceof Error ? error.message : String(error),
             });
         }
         throw ctx.redirect(destination);

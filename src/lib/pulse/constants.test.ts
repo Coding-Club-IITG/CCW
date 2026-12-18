@@ -66,20 +66,26 @@ describe("pulseErrorMessage", () => {
   it("returns the first field message for VALIDATION_ERROR when fields are present", () => {
     expect(
       pulseErrorMessage(
-        error("VALIDATION_ERROR", "Invalid.", { email: ["Use an @iitg.ac.in email address."] }),
+        error("VALIDATION_ERROR", "Invalid.", {
+          email: ["Use an @iitg.ac.in email address."],
+        }),
       ),
     ).toBe("Use an @iitg.ac.in email address.");
   });
 
   it("falls back to the top-level message for VALIDATION_ERROR with no fields", () => {
-    expect(pulseErrorMessage(error("VALIDATION_ERROR", "The submitted data is invalid."))).toBe(
-      "The submitted data is invalid.",
-    );
+    expect(
+      pulseErrorMessage(
+        error("VALIDATION_ERROR", "The submitted data is invalid."),
+      ),
+    ).toBe("The submitted data is invalid.");
   });
 
   it("falls back to the top-level message for VALIDATION_ERROR with empty fields object", () => {
     expect(
-      pulseErrorMessage(error("VALIDATION_ERROR", "The submitted data is invalid.", {})),
+      pulseErrorMessage(
+        error("VALIDATION_ERROR", "The submitted data is invalid.", {}),
+      ),
     ).toBe("The submitted data is invalid.");
   });
 

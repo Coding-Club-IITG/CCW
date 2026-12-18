@@ -74,10 +74,7 @@ export default function AdminPulseQuizPage({
   if (loading) {
     return (
       <div className={styles.page}>
-        <AdminPageHeader
-          title="Quiz Management"
-          lead="Loading quiz details…"
-        />
+        <AdminPageHeader title="Quiz Management" lead="Loading quiz details…" />
         <CardGridSkeletonContent cards={3} label="quiz details" />
       </div>
     );
@@ -86,10 +83,7 @@ export default function AdminPulseQuizPage({
   if (error || !quiz) {
     return (
       <div className={styles.page}>
-        <AdminPageHeader
-          title="Quiz Management"
-          lead="Pulse Quiz Details"
-        />
+        <AdminPageHeader title="Quiz Management" lead="Pulse Quiz Details" />
         <div className={styles.noticeWrap}>
           {error ? (
             <InlineNotice tone="error">{pulseErrorMessage(error)}</InlineNotice>

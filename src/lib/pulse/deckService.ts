@@ -1,9 +1,19 @@
 import mongoose from "mongoose";
 
 import { requirePulseHost } from "@/lib/api/pulse";
-import { err, ok, parseJson, zodIssuesToFields, type AppResult } from "@/lib/api/result";
+import {
+  err,
+  ok,
+  parseJson,
+  zodIssuesToFields,
+  type AppResult,
+} from "@/lib/api/result";
 import { dbConnect } from "@/lib/mongodb";
-import { isPulseQuizEditable, PULSE_SLIDE_TYPES, type PulseQuizStatus } from "@/lib/pulse/constants";
+import {
+  isPulseQuizEditable,
+  PULSE_SLIDE_TYPES,
+  type PulseQuizStatus,
+} from "@/lib/pulse/constants";
 import {
   hasUnsupportedSlides,
   normalizeRawSlides,
@@ -38,7 +48,10 @@ export type PulseDeckDto = {
   settings: PulseSettings;
 };
 
-type DeckSource = Pick<PulseQuizRecord, "status" | "slides" | "delivery" | "registration" | "settings"> & {
+type DeckSource = Pick<
+  PulseQuizRecord,
+  "status" | "slides" | "delivery" | "registration" | "settings"
+> & {
   deckVersion?: number | null;
 };
 
@@ -50,23 +63,41 @@ function deckDto(quiz: DeckSource): PulseDeckDto {
   return {
     status: quiz.status,
     editable: isPulseQuizEditable(quiz.status),
-    readiness: { ready: complete.success, fields: complete.success ? {} : zodIssuesToFields(complete.error.issues) },
+    readiness: {
+      ready: complete.success,
+      fields: complete.success ? {} : zodIssuesToFields(complete.error.issues),
+    },
     deckVersion: quiz.deckVersion ?? 0,
     slides,
     ...config,
   };
 }
 
-const lobbyOpen = () => err("CONFLICT", "The lobby has opened; this quiz can no longer be edited.");
-const unsupportedSlides = () => err("CONFLICT", "This quiz has slides of a type the editor doesn't support, so it can't be opened here.");
+const lobbyOpen = () =>
+  err("CONFLICT", "The lobby has opened; this quiz can no longer be edited.");
+const unsupportedSlides = () =>
+  err(
+    "CONFLICT",
+    "This quiz has slides of a type the editor doesn't support, so it can't be opened here.",
+  );
 // `fields.editorLock` lets the editor tell a lost lock from a stale deck.
-const lockLost = () => err("CONFLICT", "You no longer hold the editor lock.", { fields: { editorLock: ["You no longer hold the editor lock."] } });
-const deckChanged = () => err("CONFLICT", "This deck was changed elsewhere. Reload the latest version to continue.");
+const lockLost = () =>
+  err("CONFLICT", "You no longer hold the editor lock.", {
+    fields: { editorLock: ["You no longer hold the editor lock."] },
+  });
+const deckChanged = () =>
+  err(
+    "CONFLICT",
+    "This deck was changed elsewhere. Reload the latest version to continue.",
+  );
 
 /** Thrown inside the save transaction when the fenced write matched nothing; aborts it. */
 class SaveNotMatched extends Error {}
 
-export async function getDeck(request: Request, quizId: string): Promise<AppResult<PulseDeckDto>> {
+export async function getDeck(
+  request: Request,
+  quizId: string,
+): Promise<AppResult<PulseDeckDto>> {
   await dbConnect();
   const authorization = await requirePulseHost(request, quizId);
   if (!authorization.ok) return authorization;
@@ -77,12 +108,16 @@ export async function getDeck(request: Request, quizId: string): Promise<AppResu
 }
 
 /** Saves the whole deck and config: host → editable → lock → validation → fenced write + audit. */
-export async function saveDeck(request: Request, quizId: string): Promise<AppResult<PulseDeckDto>> {
+export async function saveDeck(
+  request: Request,
+  quizId: string,
+): Promise<AppResult<PulseDeckDto>> {
   await dbConnect();
   const authorization = await requirePulseHost(request, quizId);
   if (!authorization.ok) return authorization;
   const { role, userId, quiz } = authorization.data;
-  if (role === "admin") return err("PULSE_NOT_HOST", "No host assignment for this quiz.");
+  if (role === "admin")
+    return err("PULSE_NOT_HOST", "No host assignment for this quiz.");
   const body = await parseJson(request, pulseSaveDeckSchema);
   if (!body.ok) return body;
 
@@ -90,7 +125,13 @@ export async function saveDeck(request: Request, quizId: string): Promise<AppRes
   const { lockToken, deckVersion } = body.data;
   // Early, non-authoritative check; the fenced write below is what decides.
   const held = quiz.editorLock;
-  if (held?.lockedBy?.toString() !== userId || held.token !== lockToken || !held.expiresAt || held.expiresAt <= new Date()) return lockLost();
+  if (
+    held?.lockedBy?.toString() !== userId ||
+    held.token !== lockToken ||
+    !held.expiresAt ||
+    held.expiresAt <= new Date()
+  )
+    return lockLost();
 
   // Drafts may be saved while still being built; a scheduled quiz must keep a complete deck.
   const parsed = pulseDeckSchemaForStatus(quiz.status).safeParse({
@@ -100,11 +141,15 @@ export async function saveDeck(request: Request, quizId: string): Promise<AppRes
     settings: body.data.settings,
   });
   if (!parsed.success) {
-    return err("VALIDATION_ERROR", quiz.status === "scheduled"
-      ? "This quiz is scheduled, so its deck must stay complete. Fix these problems before saving."
-      : "The deck has problems that must be fixed before saving.", {
-      fields: zodIssuesToFields(parsed.error.issues),
-    });
+    return err(
+      "VALIDATION_ERROR",
+      quiz.status === "scheduled"
+        ? "This quiz is scheduled, so its deck must stay complete. Fix these problems before saving."
+        : "The deck has problems that must be fixed before saving.",
+      {
+        fields: zodIssuesToFields(parsed.error.issues),
+      },
+    );
   }
   const deck = parsed.data;
 
@@ -122,45 +167,85 @@ export async function saveDeck(request: Request, quizId: string): Promise<AppRes
           "editorLock.token": lockToken,
           "editorLock.expiresAt": { $gt: new Date() },
           // Never overwrite a deck holding slide types the editor can't represent.
-          slides: { $not: { $elemMatch: { type: { $nin: PULSE_SLIDE_TYPES } } } },
+          slides: {
+            $not: { $elemMatch: { type: { $nin: PULSE_SLIDE_TYPES } } },
+          },
           ...(deckVersion === 0
             ? { $or: [{ deckVersion: 0 }, { deckVersion: { $exists: false } }] }
             : { deckVersion }),
         },
         {
-          $set: { slides: deck.slides, delivery: deck.delivery, registration: deck.registration, settings: deck.settings },
+          $set: {
+            slides: deck.slides,
+            delivery: deck.delivery,
+            registration: deck.registration,
+            settings: deck.settings,
+          },
           $inc: { deckVersion: 1 },
         },
         { returnDocument: "after", session },
       ).lean<DeckSource>();
       if (!updated) throw new SaveNotMatched();
-      await recordAudit({
-        quizId, type: "deck.saved", actor: { userId, role },
-        metadata: { deckVersion: updated.deckVersion ?? 0, slideCount: deck.slides.length },
-      }, { session });
+      await recordAudit(
+        {
+          quizId,
+          type: "deck.saved",
+          actor: { userId, role },
+          metadata: {
+            deckVersion: updated.deckVersion ?? 0,
+            slideCount: deck.slides.length,
+          },
+        },
+        { session },
+      );
       saved = updated;
     });
     return ok(deckDto(saved));
   } catch (error) {
     if (!(error instanceof SaveNotMatched)) {
-      logger.error("Pulse deck save failed", { route: "pulse_deck_save", quizId, ...errorToLogMetadata(error) });
-      return err("SERVICE_UNAVAILABLE", "The deck could not be saved. Your changes are unchanged; try again.");
+      logger.error("Pulse deck save failed", {
+        route: "pulse_deck_save",
+        quizId,
+        ...errorToLogMetadata(error),
+      });
+      return err(
+        "SERVICE_UNAVAILABLE",
+        "The deck could not be saved. Your changes are unchanged; try again.",
+      );
     }
   }
 
   // Nothing was written. Re-read to say why; success is never reported without a matching write.
   try {
-    const current = await PulseQuiz.findById(quizId).select("status editorLock slides").lean();
+    const current = await PulseQuiz.findById(quizId)
+      .select("status editorLock slides")
+      .lean();
     if (!current) return err("PULSE_QUIZ_NOT_FOUND", "Pulse quiz not found.");
     if (!isPulseQuizEditable(current.status)) return lobbyOpen();
     if (hasUnsupportedSlides(current.slides)) return unsupportedSlides();
     if (current.status !== quiz.status)
-      return err("CONFLICT", "This quiz was scheduled while you were saving, so its deck must now be complete. Save again to check it.");
+      return err(
+        "CONFLICT",
+        "This quiz was scheduled while you were saving, so its deck must now be complete. Save again to check it.",
+      );
     const lock = current.editorLock;
-    if (lock?.lockedBy?.toString() !== userId || lock.token !== lockToken || !lock.expiresAt || lock.expiresAt <= new Date()) return lockLost();
+    if (
+      lock?.lockedBy?.toString() !== userId ||
+      lock.token !== lockToken ||
+      !lock.expiresAt ||
+      lock.expiresAt <= new Date()
+    )
+      return lockLost();
     return deckChanged();
   } catch (error) {
-    logger.error("Pulse deck save re-read failed", { route: "pulse_deck_save", quizId, ...errorToLogMetadata(error) });
-    return err("SERVICE_UNAVAILABLE", "The deck could not be saved. Your changes are unchanged; try again.");
+    logger.error("Pulse deck save re-read failed", {
+      route: "pulse_deck_save",
+      quizId,
+      ...errorToLogMetadata(error),
+    });
+    return err(
+      "SERVICE_UNAVAILABLE",
+      "The deck could not be saved. Your changes are unchanged; try again.",
+    );
   }
 }

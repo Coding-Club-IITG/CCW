@@ -1,12 +1,71 @@
 @use "@/styles/mixins" as *;
 
-.page {
+.pulse-page {
   @include page-container;
   padding-block: 3rem;
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: flex-start;
   min-height: calc(100vh - #{$nav-height} - 160px);
+}
+
+.pulse-skeleton {
+  width: 100%;
+  max-width: 480px;
+  padding: 2.5rem 2rem;
+}
+
+.pulse-skeleton-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 2rem;
+}
+
+.pulse-skeleton-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pulse-skeleton-line {
+  height: 1.5rem;
+  background: linear-gradient(
+    90deg,
+    var(--border) 25%,
+    var(--surface-elevated) 50%,
+    var(--border) 75%
+  );
+  background-size: 200% 100%;
+  animation: pulse-skeleton-shimmer 1.5s infinite;
+  border-radius: 4px;
+}
+
+.pulse-skeleton-kicker {
+  width: 60px;
+}
+.pulse-skeleton-title {
+  width: 60%;
+}
+.pulse-skeleton-lead {
+  width: 80%;
+}
+.pulse-skeleton-input {
+  width: 100%;
+}
+.pulse-skeleton-button {
+  width: 40%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@keyframes pulse-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 .card {
@@ -36,6 +95,41 @@
 .lead {
   @include standard-page-subtitle;
   font-size: 14px;
+}
+
+.preLobby {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.preLobbyStatus {
+  margin: 0;
+  @include micro-label($text-sm, 0.08em);
+  color: var(--brand-ember);
+  font-weight: 600;
+}
+
+.preLobbyTime {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.preLobbyRoomCode {
+  margin: 0.5rem 0 0;
+  font-size: 13px;
+  color: var(--muted);
+
+  strong {
+    font-family: var(--font-mono);
+    color: var(--foreground);
+  }
 }
 
 .section {
@@ -77,6 +171,13 @@
 .hint {
   font-size: 12px;
   color: var(--muted);
+  text-align: center;
+  margin: 0;
+}
+
+.error {
+  font-size: 12px;
+  color: var(--brand-red);
   text-align: center;
   margin: 0;
 }

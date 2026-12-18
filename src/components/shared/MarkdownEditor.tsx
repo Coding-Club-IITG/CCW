@@ -188,7 +188,11 @@ export default function MarkdownEditor({
           role="region"
           aria-label="Markdown preview"
         >
-          {renderPreview ? renderPreview(value) : <MarkdownRenderer content={value} />}
+          {renderPreview ? (
+            renderPreview(value)
+          ) : (
+            <MarkdownRenderer content={value} />
+          )}
         </div>
       ) : (
         <textarea

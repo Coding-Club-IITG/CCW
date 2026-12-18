@@ -4,19 +4,39 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { pulseErrorMessage } from "@/lib/pulse/constants";
-import { createDeckEditorStore, isDirty, type DeckEditorStore } from "@/lib/pulse/deckEditorStore";
+import {
+  createDeckEditorStore,
+  isDirty,
+  type DeckEditorStore,
+} from "@/lib/pulse/deckEditorStore";
 import type { PulseDeckDto } from "@/lib/pulse/deckService";
-import { acquireLock, loadDeck, releaseLock, saveDeck } from "@/lib/pulse/editorClient";
-import { canEditWithLock, initialLockState, lockReducer, lockToken } from "@/lib/pulse/editorLockState";
+import {
+  acquireLock,
+  loadDeck,
+  releaseLock,
+  saveDeck,
+} from "@/lib/pulse/editorClient";
+import {
+  canEditWithLock,
+  initialLockState,
+  lockReducer,
+  lockToken,
+} from "@/lib/pulse/editorLockState";
 
 // setTimeout can't take delays above a signed 32-bit integer.
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 /** Wires the draft store, explicit save and the editor lock lifecycle together. */
 export function useDeckEditor(quizId: string, initial: PulseDeckDto) {
-  const [store] = useState<DeckEditorStore>(() => createDeckEditorStore(initial));
+  const [store] = useState<DeckEditorStore>(() =>
+    createDeckEditorStore(initial),
+  );
   const state = useStore(store, (s) => s);
-  const [lock, dispatch] = useReducer(lockReducer, initial.editable, initialLockState);
+  const [lock, dispatch] = useReducer(
+    lockReducer,
+    initial.editable,
+    initialLockState,
+  );
   const [reloading, setReloading] = useState(false);
   const tokenRef = useRef<string | null>(null);
   // Only the latest acquire attempt may update state, and nothing is kept after unmount.
@@ -38,9 +58,17 @@ export function useDeckEditor(quizId: string, initial: PulseDeckDto) {
       return;
     }
     if (seq !== acquireSeq.current || !mounted.current) return;
-    if (!result.ok) dispatch({ type: "service-error", message: pulseErrorMessage(result.error) });
+    if (!result.ok)
+      dispatch({
+        type: "service-error",
+        message: pulseErrorMessage(result.error),
+      });
     else if (result.data.acquired) {
-      dispatch({ type: "acquired", token: result.data.lockToken, expiresAt: Date.parse(result.data.expiresAt) });
+      dispatch({
+        type: "acquired",
+        token: result.data.lockToken,
+        expiresAt: Date.parse(result.data.expiresAt),
+      });
     } else dispatch({ type: "blocked", holder: result.data.holder });
   }, [quizId]);
 
@@ -61,7 +89,10 @@ export function useDeckEditor(quizId: string, initial: PulseDeckDto) {
   const expiresAt = lock.phase === "held" ? lock.expiresAt : null;
   useEffect(() => {
     if (expiresAt === null) return;
-    const timer = window.setTimeout(() => dispatch({ type: "lock-lost" }), Math.min(Math.max(expiresAt - Date.now(), 0), MAX_TIMEOUT_MS));
+    const timer = window.setTimeout(
+      () => dispatch({ type: "lock-lost" }),
+      Math.min(Math.max(expiresAt - Date.now(), 0), MAX_TIMEOUT_MS),
+    );
     return () => window.clearTimeout(timer);
   }, [expiresAt]);
 
@@ -70,7 +101,10 @@ export function useDeckEditor(quizId: string, initial: PulseDeckDto) {
     if (!body) return;
     const token = tokenRef.current;
     if (!token) {
-      store.actions.saveFailed({ code: "CONFLICT", message: "You no longer hold the editor lock." });
+      store.actions.saveFailed({
+        code: "CONFLICT",
+        message: "You no longer hold the editor lock.",
+      });
       return;
     }
     const result = await saveDeck(quizId, { ...body, lockToken: token });
@@ -80,7 +114,8 @@ export function useDeckEditor(quizId: string, initial: PulseDeckDto) {
     }
     // A failed save keeps the draft and is never shown as saved.
     store.actions.saveFailed(result.error);
-    if (result.error.code === "CONFLICT" && result.error.fields?.editorLock) dispatch({ type: "lock-lost" });
+    if (result.error.code === "CONFLICT" && result.error.fields?.editorLock)
+      dispatch({ type: "lock-lost" });
   }, [quizId, store]);
 
   /** Discards the draft for the server's latest deck, then takes the lock again if needed. */
@@ -96,5 +131,14 @@ export function useDeckEditor(quizId: string, initial: PulseDeckDto) {
     if (lockToken(lock) === null) await tryAcquire();
   }, [quizId, store, lock, tryAcquire]);
 
-  return { store, state, lock, save, tryAcquire, reloadLatest, reloading, dirty: isDirty(state) };
+  return {
+    store,
+    state,
+    lock,
+    save,
+    tryAcquire,
+    reloadLatest,
+    reloading,
+    dirty: isDirty(state),
+  };
 }

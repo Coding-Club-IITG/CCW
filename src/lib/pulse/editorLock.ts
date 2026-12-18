@@ -24,10 +24,21 @@ export type EditorLockAcquireResult =
 
 const objectId = (id: string) => new mongoose.Types.ObjectId(id);
 
-export async function describeLockHolder(userId: Types.ObjectId | string | null | undefined): Promise<EditorLockHolder | null> {
+export async function describeLockHolder(
+  userId: Types.ObjectId | string | null | undefined,
+): Promise<EditorLockHolder | null> {
   if (!userId) return null;
-  const user = await User.findById(userId).select("name email pizza_count").lean();
-  return user ? { name: getDisplayName(user.name ?? user.email ?? "", user.pizza_count ?? 0) } : null;
+  const user = await User.findById(userId)
+    .select("name email pizza_count")
+    .lean();
+  return user
+    ? {
+        name: getDisplayName(
+          user.name ?? user.email ?? "",
+          user.pizza_count ?? 0,
+        ),
+      }
+    : null;
 }
 
 /**
@@ -35,7 +46,10 @@ export async function describeLockHolder(userId: Types.ObjectId | string | null 
  * this user. It writes a new random token and `expiresAt = now + TTL`, so two concurrent
  * acquires can't both win, and a user re-acquiring replaces their own previous token.
  */
-export async function acquireEditorLock(quizId: string, actor: { userId: string }): Promise<EditorLockAcquireResult> {
+export async function acquireEditorLock(
+  quizId: string,
+  actor: { userId: string },
+): Promise<EditorLockAcquireResult> {
   const now = new Date();
   const userId = objectId(actor.userId);
   const token = randomBytes(16).toString("hex");
@@ -51,21 +65,45 @@ export async function acquireEditorLock(quizId: string, actor: { userId: string 
         { "editorLock.lockedBy": userId },
       ],
     },
-    { $set: { editorLock: { lockedBy: userId, lockedAt: now, expiresAt, token } } },
+    {
+      $set: {
+        editorLock: { lockedBy: userId, lockedAt: now, expiresAt, token },
+      },
+    },
     { projection: { _id: 1 } },
   ).lean();
   if (claimed) return { acquired: true, lockToken: token, expiresAt };
 
   // Someone else holds an unexpired lock: report the display name only, never the token.
   const current = await PulseQuiz.findById(quizId).select("editorLock").lean();
-  return { acquired: false, holder: await describeLockHolder(current?.editorLock?.lockedBy) };
+  return {
+    acquired: false,
+    holder: await describeLockHolder(current?.editorLock?.lockedBy),
+  };
 }
 
 /** Clears the lock only if `token` is still the holder's; a stale token releases nothing. */
-export async function releaseEditorLock(quizId: string, userId: string, token: string): Promise<{ released: boolean }> {
+export async function releaseEditorLock(
+  quizId: string,
+  userId: string,
+  token: string,
+): Promise<{ released: boolean }> {
   const cleared = await PulseQuiz.updateOne(
-    { _id: quizId, "editorLock.lockedBy": objectId(userId), "editorLock.token": token },
-    { $set: { editorLock: { lockedBy: null, lockedAt: null, expiresAt: null, token: null } } },
+    {
+      _id: quizId,
+      "editorLock.lockedBy": objectId(userId),
+      "editorLock.token": token,
+    },
+    {
+      $set: {
+        editorLock: {
+          lockedBy: null,
+          lockedAt: null,
+          expiresAt: null,
+          token: null,
+        },
+      },
+    },
   );
   return { released: cleared.modifiedCount > 0 };
 }

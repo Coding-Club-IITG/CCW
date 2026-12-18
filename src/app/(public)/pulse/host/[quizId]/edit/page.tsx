@@ -26,7 +26,10 @@ export default async function PulseDeckEditorPage({
   const backHref = `/pulse/host/${encodeURIComponent(quizId)}`;
 
   const req = new Request(
-    new URL(`/api/pulse/host/${encodeURIComponent(quizId)}/deck`, webEnv.BASE_URL),
+    new URL(
+      `/api/pulse/host/${encodeURIComponent(quizId)}/deck`,
+      webEnv.BASE_URL,
+    ),
     { headers: await headers() },
   );
   const result = await getDeck(req, quizId);
@@ -41,7 +44,9 @@ export default async function PulseDeckEditorPage({
           <PulseSignInPrompt callbackURL={`${backHref}/edit`} />
         ) : (
           <div className={styles.errorState}>
-            <InlineNotice tone="info">{pulseErrorMessage(result.error)}</InlineNotice>
+            <InlineNotice tone="info">
+              {pulseErrorMessage(result.error)}
+            </InlineNotice>
             <Link href="/pulse/host" className={styles.backLink}>
               Return to Quizzes
             </Link>

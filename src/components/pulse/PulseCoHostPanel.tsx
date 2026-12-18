@@ -6,14 +6,8 @@ import Button from "@/components/shared/Button";
 import InlineNotice from "@/components/shared/InlineNotice";
 import { useConfirm } from "@/components/shared/useConfirm";
 import { readAppResult } from "@/lib/api/result";
-import {
-  pulseErrorMessage,
-  type PulseAppError,
-} from "@/lib/pulse/constants";
-import type {
-  PulseHostDto,
-  PulseQuizDetailDto,
-} from "@/lib/pulse/quizzes";
+import { pulseErrorMessage, type PulseAppError } from "@/lib/pulse/constants";
+import type { PulseHostDto, PulseQuizDetailDto } from "@/lib/pulse/quizzes";
 
 import styles from "./PulseCoHostPanel.module.scss";
 
@@ -50,11 +44,14 @@ export default function PulseCoHostPanel({
     setSuccessMsg("");
 
     try {
-      const res = await fetch(`${apiBase}/${encodeURIComponent(quizId)}/cohosts`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
+      const res = await fetch(
+        `${apiBase}/${encodeURIComponent(quizId)}/cohosts`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        },
+      );
 
       const result = await readAppResult<PulseQuizDetailDto>(res);
       if (!result.ok) {
@@ -89,11 +86,14 @@ export default function PulseCoHostPanel({
     setSuccessMsg("");
 
     try {
-      const res = await fetch(`${apiBase}/${encodeURIComponent(quizId)}/cohosts`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
+      const res = await fetch(
+        `${apiBase}/${encodeURIComponent(quizId)}/cohosts`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        },
+      );
 
       const result = await readAppResult<PulseQuizDetailDto>(res);
       if (!result.ok) {

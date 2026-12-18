@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { isCorrectAnswer, scoreMcqAnswer, timeBasedScore } from "@/lib/pulse/scoring";
+import {
+  isCorrectAnswer,
+  scoreMcqAnswer,
+  timeBasedScore,
+} from "@/lib/pulse/scoring";
 
-const content = (over: object = {}) => ({ correctOptions: [1], poll: false, points: 100, ...over });
+const content = (over: object = {}) => ({
+  correctOptions: [1],
+  poll: false,
+  points: 100,
+  ...over,
+});
 
 describe("isCorrectAnswer", () => {
   it("needs the exact set of correct options", () => {
@@ -10,12 +19,18 @@ describe("isCorrectAnswer", () => {
     expect(isCorrectAnswer(content(), [0])).toBe(false);
     expect(isCorrectAnswer(content(), [0, 1])).toBe(false);
     expect(isCorrectAnswer(content(), [])).toBe(false);
-    expect(isCorrectAnswer(content({ correctOptions: [0, 2] }), [2, 0])).toBe(true);
-    expect(isCorrectAnswer(content({ correctOptions: [0, 2] }), [0])).toBe(false);
+    expect(isCorrectAnswer(content({ correctOptions: [0, 2] }), [2, 0])).toBe(
+      true,
+    );
+    expect(isCorrectAnswer(content({ correctOptions: [0, 2] }), [0])).toBe(
+      false,
+    );
   });
 
   it("never marks a poll correct", () => {
-    expect(isCorrectAnswer(content({ poll: true, correctOptions: [] }), [])).toBe(false);
+    expect(
+      isCorrectAnswer(content({ poll: true, correctOptions: [] }), []),
+    ).toBe(false);
   });
 });
 
@@ -54,33 +69,109 @@ describe("timeBasedScore", () => {
 
 describe("scoreMcqAnswer", () => {
   it("full mode awards all the points to a correct answer regardless of time", () => {
-    expect(scoreMcqAnswer({ mode: "full", content: content(), selected: [1], elapsedMs: 19_000, limitMs: 20_000 })).toBe(100);
-    expect(scoreMcqAnswer({ mode: "full", content: content({ points: 40 }), selected: [1] })).toBe(40);
+    expect(
+      scoreMcqAnswer({
+        mode: "full",
+        content: content(),
+        selected: [1],
+        elapsedMs: 19_000,
+        limitMs: 20_000,
+      }),
+    ).toBe(100);
+    expect(
+      scoreMcqAnswer({
+        mode: "full",
+        content: content({ points: 40 }),
+        selected: [1],
+      }),
+    ).toBe(40);
   });
 
   it("time-based mode scales a correct answer by the time used", () => {
-    expect(scoreMcqAnswer({ mode: "time_based", content: content(), selected: [1], elapsedMs: 10_000, limitMs: 20_000 })).toBe(75);
+    expect(
+      scoreMcqAnswer({
+        mode: "time_based",
+        content: content(),
+        selected: [1],
+        elapsedMs: 10_000,
+        limitMs: 20_000,
+      }),
+    ).toBe(75);
   });
 
   it("scores a wrong answer, no answer, or a poll as 0 in either mode: no negative marking", () => {
     for (const mode of ["full", "time_based"] as const) {
-      expect(scoreMcqAnswer({ mode, content: content(), selected: [0], elapsedMs: 0, limitMs: 20_000 })).toBe(0);
-      expect(scoreMcqAnswer({ mode, content: content(), selected: [], elapsedMs: 0, limitMs: 20_000 })).toBe(0);
-      expect(scoreMcqAnswer({ mode, content: content({ poll: true, correctOptions: [] }), selected: [0], elapsedMs: 0, limitMs: 20_000 })).toBe(0);
+      expect(
+        scoreMcqAnswer({
+          mode,
+          content: content(),
+          selected: [0],
+          elapsedMs: 0,
+          limitMs: 20_000,
+        }),
+      ).toBe(0);
+      expect(
+        scoreMcqAnswer({
+          mode,
+          content: content(),
+          selected: [],
+          elapsedMs: 0,
+          limitMs: 20_000,
+        }),
+      ).toBe(0);
+      expect(
+        scoreMcqAnswer({
+          mode,
+          content: content({ poll: true, correctOptions: [] }),
+          selected: [0],
+          elapsedMs: 0,
+          limitMs: 20_000,
+        }),
+      ).toBe(0);
     }
     // An incomplete multiple-answer selection is wrong, and still scores 0.
-    expect(scoreMcqAnswer({ mode: "full", content: content({ correctOptions: [0, 1] }), selected: [0] })).toBe(0);
+    expect(
+      scoreMcqAnswer({
+        mode: "full",
+        content: content({ correctOptions: [0, 1] }),
+        selected: [0],
+      }),
+    ).toBe(0);
   });
 
   it("never returns a negative score", () => {
     for (const selected of [[], [0], [1], [0, 1]])
       for (const elapsedMs of [0, 10_000, 99_000])
         for (const mode of ["full", "time_based"] as const)
-          expect(scoreMcqAnswer({ mode, content: content(), selected, elapsedMs, limitMs: 20_000 })).toBeGreaterThanOrEqual(0);
+          expect(
+            scoreMcqAnswer({
+              mode,
+              content: content(),
+              selected,
+              elapsedMs,
+              limitMs: 20_000,
+            }),
+          ).toBeGreaterThanOrEqual(0);
   });
 
   it("respects per-slide scoringMode overrides", () => {
-    expect(scoreMcqAnswer({ mode: "time_based", content: content({ scoringMode: "full" }), selected: [1], elapsedMs: 20_000, limitMs: 20_000 })).toBe(100);
-    expect(scoreMcqAnswer({ mode: "full", content: content({ scoringMode: "time_based" }), selected: [1], elapsedMs: 10_000, limitMs: 20_000 })).toBe(75);
+    expect(
+      scoreMcqAnswer({
+        mode: "time_based",
+        content: content({ scoringMode: "full" }),
+        selected: [1],
+        elapsedMs: 20_000,
+        limitMs: 20_000,
+      }),
+    ).toBe(100);
+    expect(
+      scoreMcqAnswer({
+        mode: "full",
+        content: content({ scoringMode: "time_based" }),
+        selected: [1],
+        elapsedMs: 10_000,
+        limitMs: 20_000,
+      }),
+    ).toBe(75);
   });
 });

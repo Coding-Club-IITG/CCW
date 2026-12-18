@@ -239,7 +239,9 @@ export default function AdminPulsePage() {
               </div>
 
               <div className={styles.field}>
-                <label htmlFor="copy-config-select">Copy configuration from</label>
+                <label htmlFor="copy-config-select">
+                  Copy configuration from
+                </label>
                 <select
                   id="copy-config-select"
                   value={copyFrom}
@@ -250,11 +252,14 @@ export default function AdminPulsePage() {
                   <option value="">Start with default settings</option>
                   {pastQuizzes.map((quiz) => (
                     <option key={quiz.id} value={quiz.id}>
-                      {quiz.title} ({PULSE_STATUS_LABELS[quiz.status] ?? quiz.status})
+                      {quiz.title} (
+                      {PULSE_STATUS_LABELS[quiz.status] ?? quiz.status})
                     </option>
                   ))}
                 </select>
-                <p className={styles.fieldHint}>Copies the settings only; slides are not copied.</p>
+                <p className={styles.fieldHint}>
+                  Copies the settings only; slides are not copied.
+                </p>
               </div>
             </div>
 

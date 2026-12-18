@@ -23,7 +23,9 @@ describe("isSafePulseUrl / sanitizePulseUrl", () => {
       expect(sanitizePulseUrl(url, "link")).toBe(url);
     }
     expect(isSafePulseUrl("/uploads/pulse/diagram.png", "image")).toBe(true);
-    expect(isSafePulseUrl("https://cdn.example.com/img.png", "image")).toBe(true);
+    expect(isSafePulseUrl("https://cdn.example.com/img.png", "image")).toBe(
+      true,
+    );
   });
 
   it("rejects unsafe protocols, credentials, anchors on images, and local paths", () => {
@@ -52,7 +54,8 @@ describe("isSafePulseUrl / sanitizePulseUrl", () => {
 
 describe("validatePulseMarkdown", () => {
   it("accepts safe markdown with links, images, lists, code, and math", () => {
-    const md = "# Title\n\n- Item [link](https://example.com)\n- ![diagram](/img.png)\n\n```ts\nconst x = 1;\n```\n\n$a^2 + b^2 = c^2$";
+    const md =
+      "# Title\n\n- Item [link](https://example.com)\n- ![diagram](/img.png)\n\n```ts\nconst x = 1;\n```\n\n$a^2 + b^2 = c^2$";
     expect(validatePulseMarkdown(md)).toEqual([]);
   });
 
@@ -62,21 +65,31 @@ describe("validatePulseMarkdown", () => {
   });
 
   it("rejects oversized markdown and overly deep nesting", () => {
-    expect(validatePulseMarkdown("a".repeat(PULSE_MARKDOWN_MAX_LENGTH + 1))).toHaveLength(1);
+    expect(
+      validatePulseMarkdown("a".repeat(PULSE_MARKDOWN_MAX_LENGTH + 1)),
+    ).toHaveLength(1);
     const deep = `${"> ".repeat(PULSE_MARKDOWN_MAX_DEPTH + 2)}deep`;
     expect(validatePulseMarkdown(deep)[0]).toMatch(/nesting/i);
   });
 
   it("rejects unsafe link and image URLs", () => {
-    expect(validatePulseMarkdown("[click](javascript:alert(1))")[0]).toMatch(/Links must use/);
-    expect(validatePulseMarkdown("![img](data:image/png;base64,AAAA)")[0]).toMatch(/Images must use/);
-    expect(validatePulseMarkdown("[ref]: file:///etc/passwd\n\n[ref]")[0]).toMatch(/Links must use/);
+    expect(validatePulseMarkdown("[click](javascript:alert(1))")[0]).toMatch(
+      /Links must use/,
+    );
+    expect(
+      validatePulseMarkdown("![img](data:image/png;base64,AAAA)")[0],
+    ).toMatch(/Images must use/);
+    expect(
+      validatePulseMarkdown("[ref]: file:///etc/passwd\n\n[ref]")[0],
+    ).toMatch(/Links must use/);
   });
 });
 
 describe("remarkPulseSafePolicy", () => {
   it("strips raw HTML nodes while keeping allowed markdown nodes", () => {
-    const tree = fromMarkdown("# Heading\n\n<script>alert(1)</script>\n\nParagraph with **bold**.");
+    const tree = fromMarkdown(
+      "# Heading\n\n<script>alert(1)</script>\n\nParagraph with **bold**.",
+    );
     remarkPulseSafePolicy()(tree as never);
     const types = tree.children.map((node) => node.type);
     expect(types).toEqual(["heading", "paragraph"]);

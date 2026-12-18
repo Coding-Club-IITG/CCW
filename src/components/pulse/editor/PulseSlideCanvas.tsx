@@ -42,7 +42,11 @@ interface PulseSlideCanvasProps {
   onChangeType: (slideId: string, nextType: PulseSlideType) => void;
   onAddOption: (slideId: string) => void;
   onRemoveOption: (slideId: string, optionIndex: number) => void;
-  onSetCorrect: (slideId: string, optionIndex: number, correct: boolean) => void;
+  onSetCorrect: (
+    slideId: string,
+    optionIndex: number,
+    correct: boolean,
+  ) => void;
 }
 
 function FieldErrors({
@@ -58,7 +62,11 @@ function FieldErrors({
     .filter(([key]) => key === name || key.startsWith(`${name}.`))
     .flatMap(([, value]) => value);
   const messages = Array.from(new Set([...serverMessages, ...extra]));
-  return messages.length ? <p className={styles.error} role="alert">{messages.join(" ")}</p> : null;
+  return messages.length ? (
+    <p className={styles.error} role="alert">
+      {messages.join(" ")}
+    </p>
+  ) : null;
 }
 
 export default function PulseSlideCanvas({
@@ -78,7 +86,9 @@ export default function PulseSlideCanvas({
   if (!slide) {
     return (
       <section className={styles.canvas} aria-label="Slide canvas">
-        <p className={styles.empty}>Select a slide, or add one, to start editing.</p>
+        <p className={styles.empty}>
+          Select a slide, or add one, to start editing.
+        </p>
       </section>
     );
   }
@@ -95,10 +105,14 @@ export default function PulseSlideCanvas({
             id={`slide-type-${id}`}
             value={slide.type}
             disabled={readOnly}
-            onChange={(event) => onChangeType(id, event.target.value as PulseSlideType)}
+            onChange={(event) =>
+              onChangeType(id, event.target.value as PulseSlideType)
+            }
           >
             {PULSE_SLIDE_TYPES.map((type) => (
-              <option key={type} value={type}>{SLIDE_TYPE_LABELS[type]}</option>
+              <option key={type} value={type}>
+                {SLIDE_TYPE_LABELS[type]}
+              </option>
             ))}
           </select>
         </div>
@@ -106,12 +120,18 @@ export default function PulseSlideCanvas({
 
       {preservedLabels.length > 0 ? (
         <InlineNotice tone="info">
-          Previous {preservedLabels.join(" and ")} content for this slide is preserved in your draft if you switch back.
+          Previous {preservedLabels.join(" and ")} content for this slide is
+          preserved in your draft if you switch back.
         </InlineNotice>
       ) : null}
 
       {slide.type === "info" ? (
-        <InfoFields slide={slide} readOnly={readOnly} errors={errors} onChange={onChange} />
+        <InfoFields
+          slide={slide}
+          readOnly={readOnly}
+          errors={errors}
+          onChange={onChange}
+        />
       ) : slide.type === "mcq" ? (
         <McqFields
           slide={slide}
@@ -125,7 +145,12 @@ export default function PulseSlideCanvas({
           onSetCorrect={onSetCorrect}
         />
       ) : (
-        <QaFields slide={slide} readOnly={readOnly} errors={errors} onChange={onChange} />
+        <QaFields
+          slide={slide}
+          readOnly={readOnly}
+          errors={errors}
+          onChange={onChange}
+        />
       )}
     </section>
   );
@@ -143,7 +168,9 @@ function InfoFields({
   onChange: (slideId: string, patch: Partial<PulseSlide["content"]>) => void;
 }) {
   const { slideId: id, content } = slide;
-  const policyErrors = validatePulseMarkdown(content.markdown, { allowEmpty: true });
+  const policyErrors = validatePulseMarkdown(content.markdown, {
+    allowEmpty: true,
+  });
 
   return (
     <>
@@ -158,16 +185,26 @@ function InfoFields({
             renderPreview={(value) => <PulseMarkdownRenderer content={value} />}
           />
         )}
-        <FieldErrors errors={errors} name="content.markdown" extra={policyErrors} />
+        <FieldErrors
+          errors={errors}
+          name="content.markdown"
+          extra={policyErrors}
+        />
       </div>
 
       <div className={styles.previewSection}>
         <h3 className={styles.previewLabel}>Rendered preview</h3>
-        <div className={styles.previewBox} role="region" aria-label="Rendered content preview">
+        <div
+          className={styles.previewBox}
+          role="region"
+          aria-label="Rendered content preview"
+        >
           {content.markdown.trim().length > 0 ? (
             <PulseMarkdownRenderer content={content.markdown} />
           ) : (
-            <p className={styles.hint}>Nothing to preview yet. Add Markdown content above.</p>
+            <p className={styles.hint}>
+              Nothing to preview yet. Add Markdown content above.
+            </p>
           )}
         </div>
       </div>
@@ -187,23 +224,39 @@ function McqFields({
   onSetCorrect,
 }: Pick<
   PulseSlideCanvasProps,
-  "readOnly" | "timerEnabled" | "quizScoringMode" | "errors" | "onChange" | "onAddOption" | "onRemoveOption" | "onSetCorrect"
+  | "readOnly"
+  | "timerEnabled"
+  | "quizScoringMode"
+  | "errors"
+  | "onChange"
+  | "onAddOption"
+  | "onRemoveOption"
+  | "onSetCorrect"
 > & { slide: McqSlide }) {
   const { content, slideId: id } = slide;
   const numberOrNull = (value: string) => (value === "" ? null : Number(value));
-  const textPolicyErrors = validatePulseMarkdown(content.text, { allowEmpty: true });
+  const textPolicyErrors = validatePulseMarkdown(content.text, {
+    allowEmpty: true,
+  });
   const pointsErrors: string[] = [];
   if (!content.poll) {
     if (!Number.isInteger(content.points) || content.points < 1) {
       pointsErrors.push("Points must be at least 1.");
     } else if (content.points > PULSE_DECK_LIMITS.maxQuestionPoints) {
-      pointsErrors.push(`Points can be at most ${PULSE_DECK_LIMITS.maxQuestionPoints}.`);
+      pointsErrors.push(
+        `Points can be at most ${PULSE_DECK_LIMITS.maxQuestionPoints}.`,
+      );
     }
   }
   const timerErrors: string[] = [];
   if (content.timerSeconds !== null) {
-    if (!Number.isInteger(content.timerSeconds) || content.timerSeconds < PULSE_DECK_LIMITS.minQuestionSeconds) {
-      timerErrors.push(`Timer must be at least ${PULSE_DECK_LIMITS.minQuestionSeconds} seconds.`);
+    if (
+      !Number.isInteger(content.timerSeconds) ||
+      content.timerSeconds < PULSE_DECK_LIMITS.minQuestionSeconds
+    ) {
+      timerErrors.push(
+        `Timer must be at least ${PULSE_DECK_LIMITS.minQuestionSeconds} seconds.`,
+      );
     }
   }
 
@@ -218,11 +271,19 @@ function McqFields({
           readOnly={readOnly}
           onChange={(event) => onChange(id, { text: event.target.value })}
         />
-        <FieldErrors errors={errors} name="content.text" extra={textPolicyErrors} />
+        <FieldErrors
+          errors={errors}
+          name="content.text"
+          extra={textPolicyErrors}
+        />
       </div>
 
       <fieldset className={styles.options} disabled={readOnly}>
-        <legend>{content.poll ? "Options (poll — no correct answer)" : "Options — mark the correct answer"}</legend>
+        <legend>
+          {content.poll
+            ? "Options (poll — no correct answer)"
+            : "Options — mark the correct answer"}
+        </legend>
         {content.options.map((option, i) => (
           <div key={i} className={styles.optionRow}>
             <input
@@ -239,7 +300,9 @@ function McqFields({
               value={option}
               onChange={(event) =>
                 onChange(id, {
-                  options: content.options.map((o, j) => (j === i ? event.target.value : o)),
+                  options: content.options.map((o, j) =>
+                    j === i ? event.target.value : o,
+                  ),
                 })
               }
             />
@@ -273,7 +336,10 @@ function McqFields({
               onChange(
                 id,
                 !multipleAnswers && content.correctOptions.length > 1
-                  ? { multipleAnswers, correctOptions: content.correctOptions.slice(0, 1) }
+                  ? {
+                      multipleAnswers,
+                      correctOptions: content.correctOptions.slice(0, 1),
+                    }
                   : { multipleAnswers },
               );
             }}
@@ -306,10 +372,18 @@ function McqFields({
             step={1}
             value={content.points}
             disabled={content.poll}
-            onChange={(event) => onChange(id, { points: Number(event.target.value) })}
+            onChange={(event) =>
+              onChange(id, { points: Number(event.target.value) })
+            }
           />
-          {content.poll ? <p className={styles.hint}>Polls are not scored.</p> : null}
-          <FieldErrors errors={errors} name="content.points" extra={pointsErrors} />
+          {content.poll ? (
+            <p className={styles.hint}>Polls are not scored.</p>
+          ) : null}
+          <FieldErrors
+            errors={errors}
+            name="content.points"
+            extra={pointsErrors}
+          />
         </div>
         <div className={styles.field}>
           <label htmlFor={`scoring-${id}`}>Scoring override</label>
@@ -319,12 +393,18 @@ function McqFields({
             disabled={content.poll}
             onChange={(event) => {
               const value = event.target.value;
-              onChange(id, { scoringMode: value === "" ? null : (value as PulseScoringMode) });
+              onChange(id, {
+                scoringMode: value === "" ? null : (value as PulseScoringMode),
+              });
             }}
           >
-            <option value="">Use quiz default ({SCORING_MODE_LABELS[quizScoringMode]})</option>
+            <option value="">
+              Use quiz default ({SCORING_MODE_LABELS[quizScoringMode]})
+            </option>
             {PULSE_SCORING_MODES.map((mode) => (
-              <option key={mode} value={mode}>{SCORING_MODE_LABELS[mode]}</option>
+              <option key={mode} value={mode}>
+                {SCORING_MODE_LABELS[mode]}
+              </option>
             ))}
           </select>
           <FieldErrors errors={errors} name="content.scoringMode" />
@@ -339,20 +419,30 @@ function McqFields({
               step={1}
               value={content.timerSeconds ?? ""}
               disabled={!timerEnabled}
-              onChange={(event) => onChange(id, { timerSeconds: numberOrNull(event.target.value) })}
+              onChange={(event) =>
+                onChange(id, { timerSeconds: numberOrNull(event.target.value) })
+              }
             />
             {!timerEnabled && content.timerSeconds !== null && !readOnly ? (
-              <Button size="small" onClick={() => onChange(id, { timerSeconds: null })}>
+              <Button
+                size="small"
+                onClick={() => onChange(id, { timerSeconds: null })}
+              >
                 Clear timer
               </Button>
             ) : null}
           </div>
           {timerEnabled ? null : (
             <p className={styles.hint}>
-              Per-question timers are only configurable in host-paced delivery with per-question timers enabled.
+              Per-question timers are only configurable in host-paced delivery
+              with per-question timers enabled.
             </p>
           )}
-          <FieldErrors errors={errors} name="content.timerSeconds" extra={timerErrors} />
+          <FieldErrors
+            errors={errors}
+            name="content.timerSeconds"
+            extra={timerErrors}
+          />
         </div>
       </fieldset>
     </>
@@ -379,12 +469,15 @@ function QaFields({
         <input
           type="checkbox"
           checked={content.anonymous}
-          onChange={(event) => onChange(id, { anonymous: event.target.checked })}
+          onChange={(event) =>
+            onChange(id, { anonymous: event.target.checked })
+          }
         />
         Allow anonymous submissions
       </label>
       <p className={styles.hint}>
-        When enabled, participants submit questions without revealing their identity to the room.
+        When enabled, participants submit questions without revealing their
+        identity to the room.
       </p>
       <FieldErrors errors={errors} name="content.anonymous" />
 
@@ -392,12 +485,15 @@ function QaFields({
         <input
           type="checkbox"
           checked={content.publicQuestions}
-          onChange={(event) => onChange(id, { publicQuestions: event.target.checked })}
+          onChange={(event) =>
+            onChange(id, { publicQuestions: event.target.checked })
+          }
         />
         Show submitted questions publicly
       </label>
       <p className={styles.hint}>
-        When disabled, submitted questions stay in the host moderation queue until approved.
+        When disabled, submitted questions stay in the host moderation queue
+        until approved.
       </p>
       <FieldErrors errors={errors} name="content.publicQuestions" />
 
@@ -405,7 +501,9 @@ function QaFields({
         <input
           type="checkbox"
           checked={content.allowUpvotes}
-          onChange={(event) => onChange(id, { allowUpvotes: event.target.checked })}
+          onChange={(event) =>
+            onChange(id, { allowUpvotes: event.target.checked })
+          }
         />
         Allow participants to upvote questions
       </label>

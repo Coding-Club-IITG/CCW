@@ -36,7 +36,9 @@ export function lockReducer(state: LockState, event: LockEvent): LockState {
     case "blocked":
       return { phase: "blocked", holder: event.holder };
     case "lock-lost":
-      return state.phase === "held" || state.phase === "acquiring" ? { phase: "lost" } : state;
+      return state.phase === "held" || state.phase === "acquiring"
+        ? { phase: "lost" }
+        : state;
     case "service-error":
       return { phase: "unavailable", message: event.message };
     case "released":
@@ -44,6 +46,7 @@ export function lockReducer(state: LockState, event: LockEvent): LockState {
   }
 }
 
-export const lockToken = (state: LockState) => (state.phase === "held" ? state.token : null);
+export const lockToken = (state: LockState) =>
+  state.phase === "held" ? state.token : null;
 /** Only a held lock allows edits. */
 export const canEditWithLock = (state: LockState) => state.phase === "held";

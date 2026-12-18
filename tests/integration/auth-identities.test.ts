@@ -173,20 +173,45 @@ describe("approved Better Auth identities and endpoints", () => {
   it.each(["microsoft", "google"] as const)(
     "links Pulse assignments only after a verified first %s sign-in",
     async (provider) => {
-      providerBoundary.email = provider === "microsoft" ? "member@iitg.ac.in" : "member@gmail.com";
-      const user = await User.create({ name: "Member", email: providerBoundary.email, emailVerified: true });
+      providerBoundary.email =
+        provider === "microsoft" ? "member@iitg.ac.in" : "member@gmail.com";
+      const user = await User.create({
+        name: "Member",
+        email: providerBoundary.email,
+        emailVerified: true,
+      });
       const rolesBefore = user.toObject().roles;
       const quiz = await PulseQuiz.create({
         roomCode: "A7K9P2",
-        hostAssignments: [{ email: providerBoundary.email, role: "owner", assignedBy: new mongoose.Types.ObjectId() }],
+        hostAssignments: [
+          {
+            email: providerBoundary.email,
+            role: "owner",
+            assignedBy: new mongoose.Types.ObjectId(),
+          },
+        ],
       });
       const response = await login(provider);
-      expect((await session(cookieHeader(response)))?.session.authProvider).toBe(provider);
+      expect(
+        (await session(cookieHeader(response)))?.session.authProvider,
+      ).toBe(provider);
       const linked = await PulseQuiz.findById(quiz._id).lean();
-      expect(linked?.ownerId?.toString() ?? null).toBe(provider === "microsoft" ? user.id : null);
-      expect(await PulseAuditEvent.countDocuments({ quizId: quiz._id, type: "host.linked" })).toBe(provider === "microsoft" ? 1 : 0);
+      expect(linked?.ownerId?.toString() ?? null).toBe(
+        provider === "microsoft" ? user.id : null,
+      );
+      expect(
+        await PulseAuditEvent.countDocuments({
+          quizId: quiz._id,
+          type: "host.linked",
+        }),
+      ).toBe(provider === "microsoft" ? 1 : 0);
       await login(provider);
-      expect(await PulseAuditEvent.countDocuments({ quizId: quiz._id, type: "host.linked" })).toBe(provider === "microsoft" ? 1 : 0);
+      expect(
+        await PulseAuditEvent.countDocuments({
+          quizId: quiz._id,
+          type: "host.linked",
+        }),
+      ).toBe(provider === "microsoft" ? 1 : 0);
       const unchanged = await User.findById(user._id);
       expect(unchanged?.access).toBe(user.access);
       expect(unchanged?.toObject().roles).toEqual(rolesBefore);

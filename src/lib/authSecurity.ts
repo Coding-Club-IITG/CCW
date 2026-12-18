@@ -155,7 +155,9 @@ export const authDatabaseHooks: NonNullable<
         )
           return;
         try {
-          const user = await User.findById(session.userId).select("email").lean();
+          const user = await User.findById(session.userId)
+            .select("email")
+            .lean();
           if (user?.email) {
             const normalizedEmail = normalizeEmail(user.email);
             await linkHostAssignmentsForUser({
@@ -169,7 +171,8 @@ export const authDatabaseHooks: NonNullable<
           logger.warn("Pulse sign-in linking failed", {
             operation: "pulse_host_link",
             errorName: error instanceof Error ? error.name : "UnknownError",
-            errorMessage: error instanceof Error ? error.message : String(error),
+            errorMessage:
+              error instanceof Error ? error.message : String(error),
           });
         }
       },

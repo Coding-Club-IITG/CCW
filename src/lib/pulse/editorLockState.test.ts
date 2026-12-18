@@ -9,7 +9,8 @@ import {
   type LockState,
 } from "@/lib/pulse/editorLockState";
 
-const run = (start: LockState, ...events: LockEvent[]) => events.reduce(lockReducer, start);
+const run = (start: LockState, ...events: LockEvent[]) =>
+  events.reduce(lockReducer, start);
 const acquired: LockEvent = { type: "acquired", token: "t1", expiresAt: 1_000 };
 const holder = { name: "Alice" };
 
@@ -31,7 +32,9 @@ describe("lock state transitions", () => {
     expect(blocked).toEqual({ phase: "blocked", holder });
     expect(canEditWithLock(blocked)).toBe(false);
     expect(lockToken(blocked)).toBeNull();
-    expect(run(blocked, { type: "acquire-started" }, acquired).phase).toBe("held");
+    expect(run(blocked, { type: "acquire-started" }, acquired).phase).toBe(
+      "held",
+    );
   });
 
   it("a lost lock stops editing and can be re-acquired", () => {
@@ -54,13 +57,20 @@ describe("lock state transitions", () => {
   });
 
   it("reports an unavailable lock service and can recover", () => {
-    const unavailable = run(initialLockState(true), { type: "service-error", message: "down" });
+    const unavailable = run(initialLockState(true), {
+      type: "service-error",
+      message: "down",
+    });
     expect(unavailable).toEqual({ phase: "unavailable", message: "down" });
     expect(canEditWithLock(unavailable)).toBe(false);
-    expect(run(unavailable, { type: "acquire-started" }, acquired).phase).toBe("held");
+    expect(run(unavailable, { type: "acquire-started" }, acquired).phase).toBe(
+      "held",
+    );
   });
 
   it("release returns to idle", () => {
-    expect(run(initialLockState(true), acquired, { type: "released" }).phase).toBe("idle");
+    expect(
+      run(initialLockState(true), acquired, { type: "released" }).phase,
+    ).toBe("idle");
   });
 });

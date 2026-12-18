@@ -1,14 +1,38 @@
 import { describe, expect, it } from "vitest";
 
 import { defaultPulseConfig, type PulseSlide } from "@/lib/pulse/deckSchemas";
-import { createDeckEditorStore, draftErrors, isDirty, type DeckSnapshot, type ServerDeck } from "@/lib/pulse/deckEditorStore";
+import {
+  createDeckEditorStore,
+  draftErrors,
+  isDirty,
+  type DeckSnapshot,
+  type ServerDeck,
+} from "@/lib/pulse/deckEditorStore";
 
 const slides = (): PulseSlide[] => [
   { slideId: "a", order: 0, type: "info", content: { markdown: "# Welcome" } },
-  { slideId: "b", order: 1, type: "mcq", content: { text: "2+2?", options: ["3", "4"], correctOptions: [1], multipleAnswers: false, poll: false, points: 100, timerSeconds: null } },
+  {
+    slideId: "b",
+    order: 1,
+    type: "mcq",
+    content: {
+      text: "2+2?",
+      options: ["3", "4"],
+      correctOptions: [1],
+      multipleAnswers: false,
+      poll: false,
+      points: 100,
+      timerSeconds: null,
+    },
+  },
   { slideId: "c", order: 2, type: "info", content: { markdown: "Thanks" } },
 ];
-const deck = (over: Partial<ServerDeck> = {}): ServerDeck => ({ slides: slides(), ...defaultPulseConfig(), deckVersion: 3, ...over });
+const deck = (over: Partial<ServerDeck> = {}): ServerDeck => ({
+  slides: slides(),
+  ...defaultPulseConfig(),
+  deckVersion: 3,
+  ...over,
+});
 const setup = (over: Partial<ServerDeck> = {}, canEdit = true) => {
   const store = createDeckEditorStore(deck(over), { canEdit });
   return { store, a: store.actions, get: store.getState };
@@ -17,7 +41,10 @@ const setup = (over: Partial<ServerDeck> = {}, canEdit = true) => {
 describe("deleting a slide", () => {
   it("also removes it from the leaderboard's show-after list", () => {
     const base = defaultPulseConfig();
-    const settings = { ...base.settings, leaderboard: { ...base.settings.leaderboard, showAfterQuestions: ["b"] } };
+    const settings = {
+      ...base.settings,
+      leaderboard: { ...base.settings.leaderboard, showAfterQuestions: ["b"] },
+    };
     const { a, get } = setup({ settings });
     expect(a.deleteSlide("b")).toBe(true);
     expect(get().draft.settings.leaderboard.showAfterQuestions).toEqual([]);
@@ -26,7 +53,10 @@ describe("deleting a slide", () => {
 
   it("leaves other leaderboard references untouched", () => {
     const base = defaultPulseConfig();
-    const settings = { ...base.settings, leaderboard: { ...base.settings.leaderboard, showAfterQuestions: ["b"] } };
+    const settings = {
+      ...base.settings,
+      leaderboard: { ...base.settings.leaderboard, showAfterQuestions: ["b"] },
+    };
     const { a, get } = setup({ settings });
     a.deleteSlide("c");
     expect(get().draft.settings.leaderboard.showAfterQuestions).toEqual(["b"]);
@@ -49,16 +79,24 @@ describe("dirty flag", () => {
     expect(isDirty(get())).toBe(true);
     a.reorderSlide("c", 2);
     expect(isDirty(get())).toBe(false);
-    a.updateConfig({ registration: { ...get().draft.registration, maxParticipants: 10 } });
+    a.updateConfig({
+      registration: { ...get().draft.registration, maxParticipants: 10 },
+    });
     expect(isDirty(get())).toBe(true);
   });
 
   it("does not depend on object key order", () => {
     const { store, get } = setup();
     const reverseKeys = (value: unknown): unknown =>
-      Array.isArray(value) ? value.map(reverseKeys)
+      Array.isArray(value)
+        ? value.map(reverseKeys)
         : value && typeof value === "object"
-          ? Object.fromEntries(Object.entries(value).reverse().map(([k, v]) => [k, reverseKeys(v)])) : value;
+          ? Object.fromEntries(
+              Object.entries(value)
+                .reverse()
+                .map(([k, v]) => [k, reverseKeys(v)]),
+            )
+          : value;
     store.setState({ draft: reverseKeys(get().draft) as DeckSnapshot });
     expect(isDirty(get())).toBe(false);
   });
@@ -91,7 +129,10 @@ describe("explicit save", () => {
     a.saveFailed({ code: "SERVICE_UNAVAILABLE", message: "boom" });
     expect(get().draft.slides[0].content).toEqual({ markdown: "keep me" });
     expect(isDirty(get())).toBe(true);
-    expect(get().save).toMatchObject({ state: "error", code: "SERVICE_UNAVAILABLE" });
+    expect(get().save).toMatchObject({
+      state: "error",
+      code: "SERVICE_UNAVAILABLE",
+    });
     expect((get().save as { message: string }).message).toMatch(/still here/);
     expect(a.beginSave()).not.toBeNull();
   });
@@ -100,8 +141,15 @@ describe("explicit save", () => {
     const { a, get } = setup();
     a.updateSlide("a", { markdown: "x" });
     a.beginSave();
-    a.saveFailed({ code: "VALIDATION_ERROR", message: "invalid", fields: { "slides.1.content.text": ["Question is required."] } });
-    expect(get().save).toMatchObject({ state: "error", fields: { "slides.1.content.text": ["Question is required."] } });
+    a.saveFailed({
+      code: "VALIDATION_ERROR",
+      message: "invalid",
+      fields: { "slides.1.content.text": ["Question is required."] },
+    });
+    expect(get().save).toMatchObject({
+      state: "error",
+      fields: { "slides.1.content.text": ["Question is required."] },
+    });
     a.updateSlide("a", { markdown: "y" });
     expect(get().save.state).toBe("error"); // still visible until the next save
   });
@@ -171,16 +219,25 @@ describe("slide operations through deck.ts", () => {
     const { a, get } = setup();
     a.addMcqOption("b", "5");
     a.removeMcqOption("b", 0);
-    expect(get().draft.slides[1].content).toMatchObject({ options: ["4", "5"], correctOptions: [0] });
+    expect(get().draft.slides[1].content).toMatchObject({
+      options: ["4", "5"],
+      correctOptions: [0],
+    });
     a.setMcqOptionCorrect("b", 1, true);
-    expect(get().draft.slides[1].content).toMatchObject({ correctOptions: [1] });
+    expect(get().draft.slides[1].content).toMatchObject({
+      correctOptions: [1],
+    });
   });
 
   it("preserves existing slide content when switching slide types and returns to clean when switched back", () => {
     const { a, get } = setup();
     expect(isDirty(get())).toBe(false);
     a.changeSlideType("b", "qa");
-    expect(get().draft.slides[1]).toMatchObject({ slideId: "b", type: "qa", content: { anonymous: true, publicQuestions: true, allowUpvotes: true } });
+    expect(get().draft.slides[1]).toMatchObject({
+      slideId: "b",
+      type: "qa",
+      content: { anonymous: true, publicQuestions: true, allowUpvotes: true },
+    });
     expect(get().stashedContent.b?.mcq).toBeDefined();
     expect(isDirty(get())).toBe(true);
 
@@ -205,14 +262,21 @@ describe("validation before saving", () => {
     expect(a.beginSave()).toBeNull();
     const { save } = get();
     expect(save.state).toBe("error");
-    expect(save.state === "error" && save.fields).toEqual({ "slides.1.content.points": [expect.any(String)] });
+    expect(save.state === "error" && save.fields).toEqual({
+      "slides.1.content.points": [expect.any(String)],
+    });
     expect(isDirty(get())).toBe(true);
   });
 
   it("checks cross-section rules too", () => {
     const { a } = setup();
     const { settings } = defaultPulseConfig();
-    a.updateConfig({ settings: { ...settings, randomization: { ...settings.randomization, randomizeOptions: true } } });
+    a.updateConfig({
+      settings: {
+        ...settings,
+        randomization: { ...settings.randomization, randomizeOptions: true },
+      },
+    });
     expect(a.beginSave()).toBeNull();
   });
 
@@ -228,7 +292,12 @@ describe("validation before saving", () => {
       ...defaultPulseConfig(),
       slides: [slides()[0]],
     };
-    quietInfoOnly.settings.leaderboard = { enabled: false, showAfterQuestions: [], showManually: false, showAtEnd: false };
+    quietInfoOnly.settings.leaderboard = {
+      enabled: false,
+      showAfterQuestions: [],
+      showManually: false,
+      showAtEnd: false,
+    };
     expect(draftErrors(quietInfoOnly, "draft")).toEqual({});
     expect(draftErrors(quietInfoOnly, "scheduled")).toHaveProperty("slides");
     const scheduled = setup({ ...quietInfoOnly, status: "scheduled" });
