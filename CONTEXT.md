@@ -184,6 +184,13 @@ and blocking must use `getPulseParticipantIdentity(request)` from
 subject (the same identifier as the existing Microsoft account's accountId),
 including for CCW members.
 
+Pulse room lookups use shared Redis counters with 60-second expiry: 30 per
+participant, 1,500 per source IP, 1,200 per room code and 6,000 platform-wide.
+Both the public pre-lobby lookup and authenticated join lookup consume the
+shared budgets. The ingress proxy must overwrite or append the actual source
+IP to X-Forwarded-For, and direct access to the application server must be
+restricted. Redis failure temporarily disables room lookup.
+
 ## Pulse Phase 2: Deck Editor
 
 Phase 2 adds the host deck editor at `/pulse/host/[quizId]/edit`, linked from the

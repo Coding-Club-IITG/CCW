@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import {
   afterAll,
@@ -22,7 +23,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 const identity = {
-  iitgUserId: "student-subject",
+  iitgUserId: randomUUID(),
   email: "student@iitg.ac.in",
   displayName: "Student",
 };
@@ -154,5 +155,24 @@ describe("Pulse room lookup", () => {
       status: 409,
       body: { error: { message: "This quiz has ended" } },
     });
+  });
+
+  it("rate limits room guessing and returns Retry-After", async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 35 }, () => lookup("B7K9P2")),
+    );
+    expect(responses.some((response) => response.status === 429)).toBe(true);
+    expect(
+      responses.every((response) => [404, 429].includes(response.status)),
+    ).toBe(true);
+    const cookie = `${participantAuth.participantCookie.name}=${await participantAuth.encodeParticipantSession(identity)}`;
+    const response = await GET(
+      new NextRequest(`${origin}/api/pulse/room/B7K9P2?join=1`, {
+        headers: { cookie },
+      }),
+      { params: Promise.resolve({ roomCode: "B7K9P2" }) },
+    );
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
   });
 });

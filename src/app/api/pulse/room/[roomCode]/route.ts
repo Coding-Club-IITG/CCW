@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import mongoose, { type Types } from "mongoose";
 import { err, ok, type AppResult } from "@/lib/api/result";
 import { pulseRoute } from "@/lib/api/pulse";
+import { logger } from "@/lib/logger";
 import dbConnect from "@/lib/mongodb";
 import {
   normalizeRoomCode,
@@ -15,6 +16,10 @@ import {
   type ParticipantJoinState,
 } from "@/lib/pulse/roomLookup";
 import PulseQuiz, { type PulseQuizRecord } from "@/models/PulseQuiz";
+import {
+  consumeParticipantLookupLimit,
+  consumeRoomLookupLimit,
+} from "@/lib/pulse/roomLookupRateLimit";
 
 export type PulseRoomLookupDto = {
   title: string;
@@ -30,11 +35,40 @@ async function getRoomLookup(
   roomCode: string,
 ): Promise<AppResult<PulseRoomLookupDto>> {
   const code = normalizeRoomCode(roomCode);
+  try {
+    if (!(await consumeRoomLookupLimit(request, code)))
+      return err(
+        "RATE_LIMITED",
+        "Too many attempts. Please try again shortly.",
+      );
+  } catch {
+    logger.warn("Pulse room lookup limiter unavailable", {
+      operation: "pulse_room_lookup_limit",
+    });
+    return err("SERVICE_UNAVAILABLE", "Room lookup is temporarily unavailable");
+  }
   if (!code) return err("NOT_FOUND", "Invalid room code");
   const joining = request.nextUrl.searchParams.get("join") === "1";
   const identity = joining ? await getPulseParticipantIdentity(request) : null;
   if (joining && !identity)
     return err("UNAUTHENTICATED", "Sign in with your IITG account to continue");
+  if (identity) {
+    try {
+      if (!(await consumeParticipantLookupLimit(identity.iitgUserId)))
+        return err(
+          "RATE_LIMITED",
+          "Too many attempts. Please try again shortly.",
+        );
+    } catch {
+      logger.warn("Pulse participant lookup limiter unavailable", {
+        operation: "pulse_room_lookup_limit",
+      });
+      return err(
+        "SERVICE_UNAVAILABLE",
+        "Room lookup is temporarily unavailable",
+      );
+    }
+  }
 
   await dbConnect();
   const quiz = await PulseQuiz.findOne({
@@ -96,7 +130,9 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ roomCode: string }> },
 ) {
-  return pulseRoute(request, async () =>
+  const response = await pulseRoute(request, async () =>
     getRoomLookup(request, (await context.params).roomCode),
   );
+  if (response.status === 429) response.headers.set("Retry-After", "60");
+  return response;
 }
