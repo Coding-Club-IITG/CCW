@@ -18,6 +18,7 @@ import {
 } from "@/lib/authSecurity";
 import { AUTH_COLLECTIONS } from "@/lib/authStore";
 import { loginSwitchPlugin } from "@/lib/loginSwitchPlugin";
+import { pulseParticipantAuthPlugin } from "@/lib/pulse/participantAuthPlugin";
 import { getClient } from "@/lib/mongodb";
 import { CURRENT_TENURE } from "@/lib/constants";
 import { webEnv } from "@/lib/env/web";
@@ -87,7 +88,12 @@ const googleOptions =
 const googleProvider = googleOptions ? google(googleOptions) : null;
 
 export const auth = betterAuth({
-  plugins: [developmentAuth, authSecurityPlugin, loginSwitchPlugin],
+  plugins: [
+    developmentAuth,
+    authSecurityPlugin,
+    loginSwitchPlugin,
+    pulseParticipantAuthPlugin,
+  ],
   databaseHooks: authDatabaseHooks,
   onAPIError: { errorURL: "/" },
   logger: { disabled: true },

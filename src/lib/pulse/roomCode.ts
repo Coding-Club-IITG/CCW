@@ -4,8 +4,9 @@ import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   ROOM_CODE_MAX_ATTEMPTS,
-  ROOM_CODE_PATTERN,
 } from "@/lib/pulse/constants";
+
+export { normalizeRoomCode } from "@/lib/pulse/constants";
 
 export class RoomCodeExhaustedError extends Error {
   constructor(attempts: number) {
@@ -21,13 +22,6 @@ export function generateRoomCode(): string {
     code += ROOM_CODE_ALPHABET[randomInt(ROOM_CODE_ALPHABET.length)];
   }
   return code;
-}
-
-/** Canonical form for lookups, or null if the input can't be a valid code. */
-export function normalizeRoomCode(input: unknown): string | null {
-  if (typeof input !== "string") return null;
-  const code = input.replace(/[\s-]/g, "").toUpperCase();
-  return ROOM_CODE_PATTERN.test(code) ? code : null;
 }
 
 /** True only for a duplicate-key error on the roomCode index. */

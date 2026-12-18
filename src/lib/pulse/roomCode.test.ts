@@ -4,11 +4,11 @@ import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   ROOM_CODE_MAX_ATTEMPTS,
+  normalizeRoomCode,
 } from "@/lib/pulse/constants";
 import {
   RoomCodeExhaustedError,
   generateRoomCode,
-  normalizeRoomCode,
   withUniqueRoomCode,
 } from "@/lib/pulse/roomCode";
 
@@ -50,6 +50,7 @@ describe("normalizeRoomCode", () => {
       123,
       null,
       undefined,
+      ["A7K9P2", "A7K9P3"],
     ]) {
       expect(normalizeRoomCode(bad)).toBeNull();
     }

@@ -1,201 +1,180 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 import Button from "@/components/shared/Button";
-import {
-  ROOM_CODE_LENGTH,
-  PULSE_STATUS_LABELS,
-  type PulseQuizStatus,
-} from "@/lib/pulse/constants";
-import { normalizeRoomCode } from "@/lib/pulse/roomCode";
+import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/pulse/constants";
 import { readAppResult } from "@/lib/api/result";
+import { PULSE_ENTRY_MESSAGES } from "@/lib/pulse/roomLookup";
 import type { PulseRoomLookupDto } from "@/app/api/pulse/room/[roomCode]/route";
 import styles from "./PulseLanding.module.scss";
 
-export type PulseLandingClientProps = {
-  searchParams: Promise<{ code?: string }>;
-};
-
-export default function PulseLandingClient({
-  searchParams,
-}: PulseLandingClientProps) {
+export default function PulseLandingClient() {
   const router = useRouter();
-  const [roomCode, setRoomCode] = useState("");
+  const params = useSearchParams();
+  const codes = params.getAll("code");
+  const code = normalizeRoomCode(codes.length === 1 ? codes[0] : null);
+  const invalidLink = codes.length > 0 && !code;
+
+  return (
+    <JoinRoom
+      key={code ?? (invalidLink ? "invalid" : "empty")}
+      code={code}
+      invalidLink={invalidLink}
+      navigate={(value) => router.push(`/pulse?code=${value}`)}
+    />
+  );
+}
+
+function JoinRoom({
+  code,
+  invalidLink,
+  navigate,
+}: {
+  code: string | null;
+  invalidLink: boolean;
+  navigate: (code: string) => void;
+}) {
+  const [roomCode, setRoomCode] = useState(code ?? "");
   const [lookup, setLookup] = useState<PulseRoomLookupDto | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(!!code);
+  const [error, setError] = useState<string | null>(
+    invalidLink ? "Invalid room code" : null,
+  );
+  const [attempt, setAttempt] = useState(0);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
 
-  // Fetch room info when searchParams change
   useEffect(() => {
-    const fetchRoom = async () => {
-      const params = await searchParams;
-      const code = params.code?.trim();
-      if (!code) {
-        setLookup(null);
-        return;
-      }
-      const normalized = normalizeRoomCode(code);
-      if (!normalized) {
-        setError("Invalid room code format.");
-        setLookup(null);
-        return;
-      }
-      setRoomCode(normalized);
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await fetch(
-          `/api/pulse/room/${encodeURIComponent(normalized)}`,
-          { cache: "no-store" },
+    if (!code) {
+      if (window.location.hash === "#sign-in-failed")
+        setError(
+          "Sign-in could not be completed. Enter your room code and try again.",
         );
-        const result = await readAppResult<PulseRoomLookupDto>(res);
-        if (!result.ok) {
-          setError(result.error.message);
-          setLookup(null);
-        } else {
-          setLookup(result.data);
-        }
-      } catch {
-        setError("Failed to connect to the server.");
-        setLookup(null);
-      } finally {
-        setLoading(false);
-      }
-    };
-    void fetchRoom();
-  }, [searchParams]);
-
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const normalized = normalizeRoomCode(roomCode);
-    if (!normalized) {
-      setError("Invalid room code format.");
       return;
     }
-    // Navigate to the same page with the code as a query param
-    router.push(`/pulse?code=${encodeURIComponent(normalized)}`);
-  };
+    const controller = new AbortController();
+    async function fetchRoom() {
+      try {
+        const res = await fetch(`/api/pulse/room/${code}?join=1`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const result = await readAppResult<PulseRoomLookupDto>(res);
+        if (controller.signal.aborted) return;
+        if (result.ok) setLookup(result.data);
+        else if (result.error.code === "UNAUTHENTICATED") {
+          setNeedsSignIn(true);
+          const failure = window.location.hash;
+          if (failure === "#incorrect-account")
+            setError("Please use your IITG Microsoft account.");
+          else if (failure === "#sign-in-cancelled")
+            setError("Sign-in was cancelled. Try again.");
+          else if (failure === "#sign-in-failed")
+            setError("Unable to complete sign-in. Please try again.");
+        } else setError(result.error.message);
+      } catch {
+        if (!controller.signal.aborted)
+          setError("Unable to connect. Please check your connection.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void fetchRoom();
+    return () => controller.abort();
+  }, [code, attempt]);
 
-  const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const value = event.target.value.replace(/[\s-]/g, "").toUpperCase();
-    setRoomCode(value);
+  async function handleSignIn() {
+    if (!code || signingIn) return;
+    setSigningIn(true);
     setError(null);
-  };
-
-  // Pre-lobby state
-  if (lookup) {
-    const statusLabel =
-      PULSE_STATUS_LABELS[lookup.status as PulseQuizStatus] ?? lookup.status;
-    const isPreLobby =
-      lookup.status === "draft" || lookup.status === "scheduled";
-    const scheduledAt = lookup.scheduledAt
-      ? new Date(lookup.scheduledAt)
-      : null;
-
-    return (
-      <main className={styles.card}>
-        <header className={styles.header}>
-          <p className={styles.kicker}>Pulse</p>
-          <h1 className={styles.title}>{lookup.title}</h1>
-          {isPreLobby && (
-            <div className={styles.preLobby}>
-              <p className={styles.preLobbyStatus}>Registration opens soon</p>
-              {scheduledAt && (
-                <p className={styles.preLobbyTime}>
-                  Scheduled for{" "}
-                  {scheduledAt.toLocaleString("en-IN", {
-                    dateStyle: "full",
-                    timeStyle: "short",
-                    timeZone: lookup.timezone,
-                  })}
-                </p>
-              )}
-              <p className={styles.preLobbyRoomCode}>
-                Room code: <strong>{lookup.roomCode}</strong>
-              </p>
-            </div>
-          )}
-          {!isPreLobby && (
-            <p className={styles.lead}>
-              Status: <strong>{statusLabel}</strong>
-            </p>
-          )}
-        </header>
-
-        <section className={styles.section} aria-labelledby="join-heading">
-          <h2 id="join-heading" className="sr-only">
-            Room Details
-          </h2>
-          <form className={styles.joinForm} onSubmit={handleSubmit}>
-            <div className={styles.inputGroup}>
-              <label htmlFor="room-code-input" className={styles.label}>
-                Room Code
-              </label>
-              <input
-                id="room-code-input"
-                type="text"
-                className={styles.input}
-                placeholder="6-LETTER CODE"
-                maxLength={ROOM_CODE_LENGTH}
-                autoComplete="off"
-                spellCheck="false"
-                value={roomCode}
-                onChange={handleInputChange}
-                aria-describedby={error ? "room-code-error" : "room-code-hint"}
-                disabled={loading}
-              />
-            </div>
-            {error && (
-              <p id="room-code-error" className={styles.error}>
-                {error}
-              </p>
-            )}
-            {!error && (
-              <p id="room-code-hint" className={styles.hint}>
-                Enter a room code to view quiz details.
-              </p>
-            )}
-            <Button
-              variant="primary"
-              type="submit"
-              disabled={loading}
-              aria-disabled={loading}
-            >
-              {loading ? "Loading…" : "View Room"}
-            </Button>
-          </form>
-        </section>
-
-        <div className={styles.divider} aria-hidden="true">
-          <span>or</span>
-        </div>
-
-        <section className={styles.hostAction} aria-labelledby="host-heading">
-          <h2 id="host-heading" className="sr-only">
-            Host Room
-          </h2>
-          <Link href="/pulse/host" className={styles.hostLink}>
-            Host Room
-          </Link>
-        </section>
-      </main>
-    );
+    try {
+      const response = await fetch("/api/auth/pulse-participant/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const result = await readAppResult<{ url: string }>(response);
+      if (result.ok) {
+        window.location.assign(result.data.url);
+        return;
+      }
+      setError(result.error.message);
+    } catch {
+      setError("Unable to complete sign-in. Please try again.");
+    }
+    setSigningIn(false);
   }
 
-  // Default landing state (no room code)
+  function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (loading) return;
+    const normalized = normalizeRoomCode(roomCode);
+    if (!normalized) {
+      setError(roomCode ? "Invalid room code" : "Please enter a room code.");
+      return;
+    }
+    if (normalized === code) {
+      setError(null);
+      setLookup(null);
+      setNeedsSignIn(false);
+      setLoading(true);
+      setAttempt((value) => value + 1);
+    } else {
+      navigate(normalized);
+    }
+  }
+
+  const isPreLobby = lookup?.entry === "pre_lobby";
+  const scheduledAt = lookup?.scheduledAt ? new Date(lookup.scheduledAt) : null;
+
   return (
     <main className={styles.card}>
-      <header className={styles.header}>
+      <header className={styles.header} aria-live="polite">
         <p className={styles.kicker}>Pulse</p>
-        <h1 className={styles.title}>Interactive Quizzes</h1>
-        <p className={styles.lead}>
-          Join an ongoing session or host a quiz for your audience.
-        </p>
+        <h1 className={styles.title}>
+          {lookup?.title ?? "Interactive Quizzes"}
+        </h1>
+        {lookup && isPreLobby ? (
+          <div className={styles.preLobby}>
+            <p className={styles.preLobbyStatus}>
+              {PULSE_ENTRY_MESSAGES.pre_lobby}
+            </p>
+            {scheduledAt && (
+              <p className={styles.preLobbyTime}>
+                Scheduled for{" "}
+                {scheduledAt.toLocaleString("en-IN", {
+                  dateStyle: "full",
+                  timeStyle: "short",
+                  timeZone: lookup.timezone,
+                })}
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className={styles.lead}>
+            {lookup
+              ? PULSE_ENTRY_MESSAGES[lookup.entry]
+              : "Join a quiz using its room code."}
+          </p>
+        )}
       </header>
-
+      {needsSignIn && (
+        <div className={styles.section}>
+          <p className={styles.hint}>
+            Sign in with your IITG account to continue.
+          </p>
+          <Button
+            variant="primary"
+            disabled={signingIn}
+            onClick={() => void handleSignIn()}
+          >
+            {signingIn ? "Redirecting…" : "Sign in with Microsoft"}
+          </Button>
+        </div>
+      )}
       <section className={styles.section} aria-labelledby="join-heading">
         <h2 id="join-heading" className="sr-only">
           Join Room
@@ -209,44 +188,45 @@ export default function PulseLandingClient({
               id="room-code-input"
               type="text"
               className={styles.input}
-              placeholder="6-LETTER CODE"
-              maxLength={ROOM_CODE_LENGTH}
+              placeholder={`${ROOM_CODE_LENGTH}-CHARACTER CODE`}
               autoComplete="off"
-              spellCheck="false"
+              autoCapitalize="characters"
+              spellCheck={false}
               value={roomCode}
-              onChange={handleInputChange}
+              onChange={(event) => {
+                setRoomCode(
+                  event.target.value.replace(/[\s-]/g, "").toUpperCase(),
+                );
+                setError(null);
+                setNeedsSignIn(false);
+                setLookup(null);
+              }}
               aria-describedby={error ? "room-code-error" : "room-code-hint"}
+              disabled={loading || signingIn}
             />
           </div>
-          {error && (
-            <p id="room-code-error" className={styles.error}>
+          {error ? (
+            <p id="room-code-error" className={styles.error} role="alert">
               {error}
             </p>
-          )}
-          {!error && (
+          ) : (
             <p id="room-code-hint" className={styles.hint}>
-              Enter a room code to view quiz details.
+              Enter the room code shared by your host.
             </p>
           )}
           <Button
             variant="primary"
             type="submit"
-            disabled={loading}
-            aria-disabled={loading}
+            disabled={loading || signingIn}
           >
-            {loading ? "Loading…" : "View Room"}
+            {loading ? "Loading…" : lookup ? "Refresh room status" : "Join"}
           </Button>
         </form>
       </section>
-
       <div className={styles.divider} aria-hidden="true">
         <span>or</span>
       </div>
-
-      <section className={styles.hostAction} aria-labelledby="host-heading">
-        <h2 id="host-heading" className="sr-only">
-          Host Room
-        </h2>
+      <section className={styles.hostAction}>
         <Link href="/pulse/host" className={styles.hostLink}>
           Host Room
         </Link>

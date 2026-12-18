@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Link from "next/link";
-
 import PulseLandingClient from "./PulseLandingClient";
+import styles from "./PulseLanding.module.scss";
 
 export const metadata: Metadata = {
   title: "Pulse | Coding Club IITG",
@@ -10,15 +9,11 @@ export const metadata: Metadata = {
     "Interactive real-time quizzes and presentations for Coding Club IITG.",
 };
 
-export default function PulseLandingPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ code?: string }>;
-}) {
+export default function PulseLandingPage() {
   return (
-    <div className="pulse-page">
+    <div className={styles["pulse-page"]}>
       <Suspense fallback={<PulseLandingSkeleton />}>
-        <PulseLandingClient searchParams={searchParams} />
+        <PulseLandingClient />
       </Suspense>
     </div>
   );
@@ -26,15 +21,25 @@ export default function PulseLandingPage({
 
 function PulseLandingSkeleton() {
   return (
-    <main className="pulse-skeleton">
-      <div className="pulse-skeleton-header">
-        <div className="pulse-skeleton-line pulse-skeleton-kicker" />
-        <div className="pulse-skeleton-line pulse-skeleton-title" />
-        <div className="pulse-skeleton-line pulse-skeleton-lead" />
+    <main className={styles["pulse-skeleton"]} aria-label="Loading Pulse">
+      <div className={styles["pulse-skeleton-header"]}>
+        <div
+          className={`${styles["pulse-skeleton-line"]} ${styles["pulse-skeleton-kicker"]}`}
+        />
+        <div
+          className={`${styles["pulse-skeleton-line"]} ${styles["pulse-skeleton-title"]}`}
+        />
+        <div
+          className={`${styles["pulse-skeleton-line"]} ${styles["pulse-skeleton-lead"]}`}
+        />
       </div>
-      <div className="pulse-skeleton-section">
-        <div className="pulse-skeleton-line pulse-skeleton-input" />
-        <div className="pulse-skeleton-line pulse-skeleton-button" />
+      <div className={styles["pulse-skeleton-section"]}>
+        <div
+          className={`${styles["pulse-skeleton-line"]} ${styles["pulse-skeleton-input"]}`}
+        />
+        <div
+          className={`${styles["pulse-skeleton-line"]} ${styles["pulse-skeleton-button"]}`}
+        />
       </div>
     </main>
   );

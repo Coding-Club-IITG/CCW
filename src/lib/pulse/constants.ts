@@ -117,6 +117,13 @@ export const ROOM_CODE_PATTERN = new RegExp(
   `^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`,
 );
 
+/** Canonical form shared by the room input and server lookups. */
+export function normalizeRoomCode(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const code = input.replace(/[\s-]/g, "").toUpperCase();
+  return ROOM_CODE_PATTERN.test(code) ? code : null;
+}
+
 /* ---------- Editor lock ---------- */
 
 // Design: a 10-minute (600 s) lock TTL. Phase 2 keeps the lock in MongoDB only
