@@ -47,20 +47,37 @@ function JoinRoom({
     invalidLink ? "Invalid room code" : null,
   );
   const [attempt, setAttempt] = useState(0);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
-    if (!code) return;
+    if (!code) {
+      if (window.location.hash === "#sign-in-failed")
+        setError(
+          "Sign-in could not be completed. Enter your room code and try again.",
+        );
+      return;
+    }
     const controller = new AbortController();
     async function fetchRoom() {
       try {
-        const res = await fetch(`/api/pulse/room/${code}`, {
+        const res = await fetch(`/api/pulse/room/${code}?join=1`, {
           cache: "no-store",
           signal: controller.signal,
         });
         const result = await readAppResult<PulseRoomLookupDto>(res);
         if (controller.signal.aborted) return;
         if (result.ok) setLookup(result.data);
-        else setError(result.error.message);
+        else if (result.error.code === "UNAUTHENTICATED") {
+          setNeedsSignIn(true);
+          const failure = window.location.hash;
+          if (failure === "#incorrect-account")
+            setError("Please use your IITG Microsoft account.");
+          else if (failure === "#sign-in-cancelled")
+            setError("Sign-in was cancelled. Try again.");
+          else if (failure === "#sign-in-failed")
+            setError("Unable to complete sign-in. Please try again.");
+        } else setError(result.error.message);
       } catch {
         if (!controller.signal.aborted)
           setError("Unable to connect. Please check your connection.");
@@ -71,6 +88,28 @@ function JoinRoom({
     void fetchRoom();
     return () => controller.abort();
   }, [code, attempt]);
+
+  async function handleSignIn() {
+    if (!code || signingIn) return;
+    setSigningIn(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/auth/pulse-participant/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const result = await readAppResult<{ url: string }>(response);
+      if (result.ok) {
+        window.location.assign(result.data.url);
+        return;
+      }
+      setError(result.error.message);
+    } catch {
+      setError("Unable to complete sign-in. Please try again.");
+    }
+    setSigningIn(false);
+  }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -83,6 +122,7 @@ function JoinRoom({
     if (normalized === code) {
       setError(null);
       setLookup(null);
+      setNeedsSignIn(false);
       setLoading(true);
       setAttempt((value) => value + 1);
     } else {
@@ -123,6 +163,20 @@ function JoinRoom({
           </p>
         )}
       </header>
+      {needsSignIn && (
+        <div className={styles.section}>
+          <p className={styles.hint}>
+            Sign in with your IITG account to continue.
+          </p>
+          <Button
+            variant="primary"
+            disabled={signingIn}
+            onClick={() => void handleSignIn()}
+          >
+            {signingIn ? "Redirecting…" : "Sign in with Microsoft"}
+          </Button>
+        </div>
+      )}
       <section className={styles.section} aria-labelledby="join-heading">
         <h2 id="join-heading" className="sr-only">
           Join Room
@@ -146,6 +200,8 @@ function JoinRoom({
                   event.target.value.replace(/[\s-]/g, "").toUpperCase(),
                 );
                 setError(null);
+                setNeedsSignIn(false);
+                setLookup(null);
               }}
               aria-describedby={error ? "room-code-error" : "room-code-hint"}
               disabled={loading}

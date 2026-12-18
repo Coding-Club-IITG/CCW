@@ -174,6 +174,16 @@ The agreed initial realtime scope is one Socket.IO process with direct broadcast
 Pulse Redis Pub/Sub and custom heartbeat logic are deferred. Existing CCW realtime
 behavior is unchanged.
 
+Pulse participant sign-in uses the same Microsoft tenant with a separate,
+eight-hour encrypted HttpOnly cookie scoped to `/api/pulse`. The participant
+OAuth callback is `<BASE_URL>/api/auth/pulse-participant/callback`; register it
+as a web redirect URI in the existing Microsoft Entra application for each
+environment. No CCW user, account or management session is created. Registration
+and blocking must use `getPulseParticipantIdentity(request)` from
+`src/lib/pulse/participantAuth.ts`: its `iitgUserId` is the verified Microsoft
+subject (the same identifier as the existing Microsoft account's accountId),
+including for CCW members.
+
 ## Pulse Phase 2: Deck Editor
 
 Phase 2 adds the host deck editor at `/pulse/host/[quizId]/edit`, linked from the

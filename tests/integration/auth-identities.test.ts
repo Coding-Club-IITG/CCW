@@ -43,6 +43,7 @@ vi.mock("better-auth/social-providers", async (importOriginal) => {
     microsoft: (options: Parameters<typeof actual.microsoft>[0]) => ({
       ...actual.microsoft(options),
       getUserInfo: async () => profile(),
+      verifyIdToken: async () => providerBoundary.validToken,
     }),
     google: (options: Parameters<typeof actual.google>[0]) => ({
       ...actual.google(options),
@@ -271,6 +272,104 @@ describe("approved Better Auth identities and endpoints", () => {
     expect(
       await mongoose.connection.db!.collection("session").countDocuments(),
     ).toBe(0);
+  });
+
+  async function startParticipant() {
+    const response = await post("/pulse-participant/start", {
+      code: "a7k-9p2",
+    });
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    const url = new URL(data.data.url);
+    expect(url.searchParams.get("redirect_uri")).toBe(
+      `${origin}/api/auth/pulse-participant/callback`,
+    );
+    expect(url.searchParams.has("code_challenge")).toBe(true);
+    return {
+      state: url.searchParams.get("state")!,
+      cookie: cookieHeader(response),
+    };
+  }
+
+  async function finishParticipant(
+    flow: { state: string; cookie: string },
+    extra = "code=mock-code",
+  ) {
+    return auth.handler(
+      new Request(
+        `${origin}/api/auth/pulse-participant/callback?state=${flow.state}&${extra}`,
+        { headers: { cookie: flow.cookie } },
+      ),
+    );
+  }
+
+  it("authenticates an unapproved IITG student only as a Pulse participant", async () => {
+    const flow = await startParticipant();
+    const response = await finishParticipant(flow);
+    expect(response.headers.get("location")).toBe("/pulse?code=A7K9P2");
+    const cookie = cookieHeader(response);
+    expect(cookie).toContain("pulse.participant=");
+    expect(cookie).not.toContain("better-auth.session_token=");
+    expect(response.headers.getSetCookie().join(" ")).toContain("HttpOnly");
+    const { getPulseParticipantIdentity } =
+      await import("@/lib/pulse/participantAuth");
+    expect(
+      await getPulseParticipantIdentity(
+        new Request(origin, { headers: { cookie } }),
+      ),
+    ).toEqual({
+      iitgUserId: "ms-identity",
+      email: "member@iitg.ac.in",
+      displayName: "Provider name",
+    });
+    expect(await session(cookie)).toBeNull();
+    expect(await User.countDocuments()).toBe(0);
+    expect(
+      await mongoose.connection.db!.collection("account").countDocuments(),
+    ).toBe(0);
+    expect(
+      await mongoose.connection.db!.collection("session").countDocuments(),
+    ).toBe(0);
+    expect(cookieHeader(await finishParticipant(flow))).not.toContain(
+      "pulse.participant=",
+    );
+  });
+
+  it("uses the same participant identity for an existing Microsoft member session", async () => {
+    const { cookie } = await instituteLogin();
+    const { getPulseParticipantIdentity } =
+      await import("@/lib/pulse/participantAuth");
+    expect(
+      await getPulseParticipantIdentity(
+        new Request(origin, { headers: { cookie } }),
+      ),
+    ).toMatchObject({ iitgUserId: "ms-identity", email: "member@iitg.ac.in" });
+  });
+
+  it.each([
+    { tenant: "wrong-tenant" },
+    { email: "student@gmail.com" },
+    { validToken: false },
+  ])("rejects invalid participant authentication (%j)", async (changes) => {
+    Object.assign(providerBoundary, changes);
+    const response = await finishParticipant(await startParticipant());
+    expect(response.headers.get("location")).toMatch(/^\/pulse\?code=A7K9P2#/);
+    expect(cookieHeader(response)).not.toContain("pulse.participant=");
+    expect(await User.countDocuments()).toBe(0);
+  });
+
+  it("preserves the room on cancellation and rejects an unbound callback", async () => {
+    const flow = await startParticipant();
+    const unbound = await finishParticipant({ ...flow, cookie: "" });
+    expect(cookieHeader(unbound)).not.toContain("pulse.participant=");
+    const cancelled = await finishParticipant(
+      await startParticipant(),
+      "error=access_denied",
+    );
+    expect(cancelled.headers.get("location")).toBe(
+      "/pulse?code=A7K9P2#sign-in-cancelled",
+    );
+    expect(cookieHeader(cancelled)).not.toContain("pulse.participant=");
   });
 
   it("blocks explicit signup, linking, unlinking, email changes and protected updates", async () => {
