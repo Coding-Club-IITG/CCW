@@ -5,12 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 import Button from "@/components/shared/Button";
-import {
-  ROOM_CODE_LENGTH,
-  PULSE_STATUS_LABELS,
-  normalizeRoomCode,
-} from "@/lib/pulse/constants";
+import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/pulse/constants";
 import { readAppResult } from "@/lib/api/result";
+import { PULSE_ENTRY_MESSAGES } from "@/lib/pulse/roomLookup";
 import type { PulseRoomLookupDto } from "@/app/api/pulse/room/[roomCode]/route";
 import styles from "./PulseLanding.module.scss";
 
@@ -130,8 +127,7 @@ function JoinRoom({
     }
   }
 
-  const isPreLobby =
-    lookup?.status === "draft" || lookup?.status === "scheduled";
+  const isPreLobby = lookup?.entry === "pre_lobby";
   const scheduledAt = lookup?.scheduledAt ? new Date(lookup.scheduledAt) : null;
 
   return (
@@ -143,7 +139,9 @@ function JoinRoom({
         </h1>
         {lookup && isPreLobby ? (
           <div className={styles.preLobby}>
-            <p className={styles.preLobbyStatus}>Registration opens soon</p>
+            <p className={styles.preLobbyStatus}>
+              {PULSE_ENTRY_MESSAGES.pre_lobby}
+            </p>
             {scheduledAt && (
               <p className={styles.preLobbyTime}>
                 Scheduled for{" "}
@@ -158,7 +156,7 @@ function JoinRoom({
         ) : (
           <p className={styles.lead}>
             {lookup
-              ? (PULSE_STATUS_LABELS[lookup.status] ?? lookup.status)
+              ? PULSE_ENTRY_MESSAGES[lookup.entry]
               : "Join a quiz using its room code."}
           </p>
         )}
@@ -204,7 +202,7 @@ function JoinRoom({
                 setLookup(null);
               }}
               aria-describedby={error ? "room-code-error" : "room-code-hint"}
-              disabled={loading}
+              disabled={loading || signingIn}
             />
           </div>
           {error ? (
@@ -216,8 +214,12 @@ function JoinRoom({
               Enter the room code shared by your host.
             </p>
           )}
-          <Button variant="primary" type="submit" disabled={loading}>
-            {loading ? "Loading…" : "Join"}
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={loading || signingIn}
+          >
+            {loading ? "Loading…" : lookup ? "Refresh room status" : "Join"}
           </Button>
         </form>
       </section>
