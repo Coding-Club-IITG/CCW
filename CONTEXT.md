@@ -296,11 +296,42 @@ UTF-8 limits of 32 KiB for definitions and 16 KiB for answers.
 The Phase 3.2 room lookup (`?join=1`) includes `registrationFields` only when
 the authenticated participant's entry state is `registration`. Legacy quizzes
 return an empty array. `PulseRegistrationForm` renders those frozen definitions
-in order and supplies validated answers to its caller. The form is read-only
-until Phase 3.4 connects the submission callback. Phase 3.4 owns
-submission and must validate answers using
-`pulseRegistrationAnswersSchema` with the quiz's stored registration definitions
-before persisting them. Registration answers contain only configured field IDs.
+in order and supplies validated answers to its caller; the join page submits
+them through the Phase 3.4 registration endpoint. Registration answers contain
+only configured field IDs.
+
+### Pulse Phase 3.4: IITG participant registration and capacity
+
+`PulseParticipant` (`pulse_participants`) holds one record per IITG user per
+quiz: IITG identity only (`iitgUserId`, private email, display name and a
+`visibleName` such as `Ansh#4821`), `registrationResponses`, `state`
+(`registration`, `presence`, `removed`, `blocked`), `progress` and `result`.
+Guests, `guestId` and recovery tokens are deferred; a participant rejoins through
+their participant session. Indexes: unique `(quizId, identity.iitgUserId)`,
+unique `(quizId, identity.visibleSuffix)` (display names may repeat, labels
+can't), `(quizId, state.registration)` and `(quizId, result.score)`.
+
+`POST /api/pulse/room/[roomCode]/register` with `{ answers }` requires the
+participant identity from `getPulseParticipantIdentity`, an allowed Origin and
+the shared per-participant lookup budget. It returns
+`{ visibleName, entry, alreadyRegistered }` and never echoes email or answers.
+Answers are validated against the quiz's stored, frozen `registration.fields`.
+Registration is final: a repeat or concurrent submission returns the existing
+registration unchanged. The room lookup includes the caller's own `visibleName`
+once registered.
+
+Registration is accepted in `lobby_open`, or in `live` when
+`registration.allowLateJoin` is set, with the same messages as the room lookup
+(`resolvePulseEntry`). Capacity is enforced in one MongoDB transaction: a
+conditional `$inc` of `participantCount` (status, late join, IITG accounts and
+`participantCount < maxParticipants` in the filter), then the participant insert.
+If either step fails nothing is kept, so concurrent registrations never exceed
+the limit and `participantCount` counts active registrations exactly.
+
+A removed participant (`state.removed`) registers again on the same record,
+keeping their visible label, with new answers. Phase 3.5 removal must therefore
+set `state.removed` and decrement `participantCount` in one transaction; a
+blocked participant is rejected (`FORBIDDEN`).
 
 ## Database Notes
 

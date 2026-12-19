@@ -107,6 +107,16 @@ export const PULSE_DEFAULT_MCQ_POINTS = 100;
 export const PULSE_DEFAULT_MAX_PARTICIPANTS = 500;
 export const PULSE_DEFAULT_ALLOW_LATE_JOIN = false;
 
+/* ---------- Participants ---------- */
+
+export const PULSE_PARTICIPANT_REGISTRATION_STATES = ["registered"] as const;
+export const PULSE_PARTICIPANT_PRESENCE_STATES = ["online", "offline"] as const;
+// Visible label suffix, e.g. "#4821": four digits, unique within one quiz.
+export const PULSE_VISIBLE_SUFFIX_DIGITS = 4;
+export const PULSE_DISPLAY_NAME_MAX_LENGTH = 64;
+// Bounded retries for suffix collisions and concurrent-registration races.
+export const PULSE_REGISTRATION_ATTEMPTS = 8;
+
 export const PULSE_REGISTRATION_FIELD_TYPES = [
   "short-text",
   "long-text",
