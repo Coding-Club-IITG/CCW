@@ -277,6 +277,31 @@ and raw collection writes bypass Mongoose and must not be used for Pulse quizzes
 Scheduling, opening the lobby and cancelling are Phase 3. Audience Q&A slides and
 comments are out of scope for now.
 
+### Pulse Phase 3.3: Custom registration fields
+
+`PulseQuiz.registration.fields` is an ordered list of field definitions with a
+stable `fieldId`, type, label, required flag and options (empty for non-select
+fields). Older quizzes default to an empty list. Hosts edit the list in the
+existing settings panel and save it with the whole deck under the editor lock and
+deck version. The registration configuration freezes when the lobby opens.
+
+`registrationSchemas.ts` validates definitions and answers using shared Zod
+schemas. Answers are a flat object keyed by field ID, with strings, finite
+numbers, booleans or arrays of selected option strings as appropriate. A required
+checkbox must be checked. Optional answers can be omitted. The limits are 20
+fields, 20 options per select, 120 characters per label or option, 200 characters
+for short text, 2,000 for long text, numbers within ±1 billion, and serialized
+UTF-8 limits of 32 KiB for definitions and 16 KiB for answers.
+
+The Phase 3.2 room lookup (`?join=1`) includes `registrationFields` only when
+the authenticated participant's entry state is `registration`. Legacy quizzes
+return an empty array. `PulseRegistrationForm` renders those frozen definitions
+in order and supplies validated answers to its caller. The form is read-only
+until Phase 3.4 connects the submission callback. Phase 3.4 owns
+submission and must validate answers using
+`pulseRegistrationAnswersSchema` with the quiz's stored registration definitions
+before persisting them. Registration answers contain only configured field IDs.
+
 ## Database Notes
 
 The configured MongoDB deployment uses a replica set. Confirm replica-set

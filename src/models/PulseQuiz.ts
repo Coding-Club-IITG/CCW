@@ -11,6 +11,7 @@ import {
   PULSE_NAVIGATION_MODES,
   PULSE_QUIZ_DEFAULT_STATUS,
   PULSE_QUIZ_STATUSES,
+  PULSE_REGISTRATION_FIELD_TYPES,
   PULSE_SCORING_MODES,
   PULSE_SLIDE_TYPES,
   ROOM_CODE_PATTERN,
@@ -21,6 +22,7 @@ import {
   guardPulseQuizUpdate,
   pulseQuizSaveViolations,
 } from "@/lib/pulse/lifecycle";
+import { pulseRegistrationFieldsSchema } from "@/lib/pulse/registrationSchemas";
 
 const { Schema } = mongoose;
 const { ObjectId, Mixed } = Schema.Types;
@@ -111,6 +113,21 @@ const DeliverySchema = new Schema(
   { _id: false },
 );
 
+const RegistrationFieldSchema = new Schema(
+  {
+    fieldId: { type: String, required: true },
+    type: {
+      type: String,
+      enum: PULSE_REGISTRATION_FIELD_TYPES,
+      required: true,
+    },
+    label: { type: String, required: true },
+    required: { type: Boolean, required: true },
+    options: { type: [String], default: [] },
+  },
+  { _id: false, strict: "throw" },
+);
+
 const RegistrationSchema = new Schema(
   {
     allowIITGAccounts: { type: Boolean, default: true },
@@ -122,6 +139,17 @@ const RegistrationSchema = new Schema(
       default: PULSE_DEFAULT_MAX_PARTICIPANTS,
     },
     allowLateJoin: { type: Boolean, default: PULSE_DEFAULT_ALLOW_LATE_JOIN },
+    fields: {
+      type: [RegistrationFieldSchema],
+      default: [],
+      validate: {
+        validator: (fields: mongoose.Types.DocumentArray<unknown>) =>
+          pulseRegistrationFieldsSchema.safeParse(
+            fields.map((field) => field.toObject()),
+          ).success,
+        message: "Invalid registration fields.",
+      },
+    },
   },
   { _id: false },
 );
@@ -280,6 +308,40 @@ PulseQuizSchema.post("init", function () {
 PulseQuizSchema.post("save", function () {
   this.$locals.storedStatus = this.status;
 });
+
+// Document saves bypass query middleware. Fence registration edits against the
+// current database status, even when this document was loaded before lobby opening.
+PulseQuizSchema.pre("save", function () {
+  if (!this.isNew && this.isModified("registration")) {
+    this.$locals.registrationSaveWhere = this.$where;
+    this.$where = guardPulseQuizUpdate(this.$where ?? {}, {
+      $set: { registration: true },
+    });
+  }
+});
+function restoreRegistrationSaveWhere(doc: mongoose.Document) {
+  if (Object.hasOwn(doc.$locals, "registrationSaveWhere")) {
+    doc.$where =
+      (doc.$locals.registrationSaveWhere as
+        Record<string, unknown> | undefined) ?? {};
+    delete doc.$locals.registrationSaveWhere;
+  }
+}
+PulseQuizSchema.post("save", function () {
+  restoreRegistrationSaveWhere(this);
+});
+PulseQuizSchema.post(
+  "save",
+  { errorHandler: true },
+  function (
+    error: Error,
+    doc: mongoose.Document,
+    next: (error?: Error) => void,
+  ) {
+    if (doc) restoreRegistrationSaveWhere(doc);
+    next(error);
+  },
+);
 
 PulseQuizSchema.pre("validate", function () {
   const storedStatus = this.$locals.storedStatus as PulseQuizStatus | undefined;

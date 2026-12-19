@@ -107,6 +107,41 @@ export const PULSE_DEFAULT_MCQ_POINTS = 100;
 export const PULSE_DEFAULT_MAX_PARTICIPANTS = 500;
 export const PULSE_DEFAULT_ALLOW_LATE_JOIN = false;
 
+export const PULSE_REGISTRATION_FIELD_TYPES = [
+  "short-text",
+  "long-text",
+  "number",
+  "single-select",
+  "multi-select",
+  "checkbox",
+] as const;
+export type PulseRegistrationFieldType =
+  (typeof PULSE_REGISTRATION_FIELD_TYPES)[number];
+
+export const PULSE_REGISTRATION_FIELD_LABELS: Record<
+  PulseRegistrationFieldType,
+  string
+> = {
+  "short-text": "Short text",
+  "long-text": "Long text",
+  number: "Number",
+  "single-select": "Single select",
+  "multi-select": "Multiple select",
+  checkbox: "Checkbox / consent",
+};
+
+export const PULSE_REGISTRATION_LIMITS = {
+  maxFields: 20,
+  maxOptions: 20,
+  maxLabelLength: 120,
+  maxOptionLength: 120,
+  maxShortTextLength: 200,
+  maxLongTextLength: 2000,
+  maxAbsoluteNumber: 1_000_000_000,
+  maxDefinitionBytes: 32 * 1024,
+  maxAnswerBytes: 16 * 1024,
+} as const;
+
 /* ---------- Room code ---------- */
 
 // 31 characters: A-Z and 2-9, minus 0/O, 1/I/L

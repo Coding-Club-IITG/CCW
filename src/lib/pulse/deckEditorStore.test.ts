@@ -85,6 +85,49 @@ describe("dirty flag", () => {
     expect(isDirty(get())).toBe(true);
   });
 
+  it("tracks registration field edits, validates them and respects the editor lock", () => {
+    const { a, get } = setup();
+    const config = get().draft.registration;
+    const first = {
+      fieldId: "first",
+      type: "short-text" as const,
+      label: "",
+      required: true,
+      options: [],
+    };
+    const second = { ...first, fieldId: "second", label: "Team" };
+    expect(
+      a.updateConfig({ registration: { ...config, fields: [first, second] } }),
+    ).toBe(true);
+    expect(isDirty(get())).toBe(true);
+    expect(get().saved.registration.fields).toEqual([]);
+    expect(a.beginSave()).toBeNull();
+    expect(draftErrors(get().draft)).toHaveProperty([
+      "registration.fields.0.label",
+    ]);
+    const reordered = [second, { ...first, label: "Year" }];
+    expect(
+      a.updateConfig({ registration: { ...config, fields: reordered } }),
+    ).toBe(true);
+    a.setCanEdit(false);
+    expect(a.updateConfig({ registration: { ...config, fields: [] } })).toBe(
+      false,
+    );
+    expect(a.beginSave()).toBeNull();
+    a.setCanEdit(true);
+    const body = a.beginSave()!;
+    expect(body.registration.fields).toEqual(reordered);
+    expect(a.updateConfig({ registration: { ...config, fields: [] } })).toBe(
+      false,
+    );
+    a.saveSucceeded({ ...body, deckVersion: 4 });
+    expect(isDirty(get())).toBe(false);
+    expect(
+      a.updateConfig({ registration: { ...config, fields: [second] } }),
+    ).toBe(true);
+    expect(isDirty(get())).toBe(true);
+  });
+
   it("does not depend on object key order", () => {
     const { store, get } = setup();
     const reverseKeys = (value: unknown): unknown =>
