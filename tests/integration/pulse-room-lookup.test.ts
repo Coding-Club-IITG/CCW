@@ -28,6 +28,22 @@ const identity = {
   displayName: "Student",
 };
 const origin = "http://127.0.0.1:3000";
+const registrationFields = [
+  {
+    fieldId: "team",
+    type: "short-text",
+    label: "Team name",
+    required: true,
+    options: [],
+  },
+  {
+    fieldId: "track",
+    type: "single-select",
+    label: "Track",
+    required: false,
+    options: ["Web", "Systems"],
+  },
+];
 let GET: typeof import("@/app/api/pulse/room/[roomCode]/route").GET;
 let participantAuth: typeof import("@/lib/pulse/participantAuth");
 
@@ -46,7 +62,12 @@ async function lookup(code = "A7K9P2", joining = true, signedIn = true) {
   return { status: response.status, body: await response.json() };
 }
 
-async function quiz(status = "lobby_open", count = 0) {
+async function quiz(
+  status = "lobby_open",
+  count = 0,
+  fields?: unknown[],
+  allowLateJoin = false,
+) {
   const _id = new mongoose.Types.ObjectId();
   // Seed existing quiz states directly; lifecycle transitions are tested elsewhere.
   await PulseQuiz.collection.insertOne({
@@ -55,7 +76,11 @@ async function quiz(status = "lobby_open", count = 0) {
     status,
     roomCode: "A7K9P2",
     participantCount: count,
-    registration: { maxParticipants: 2, allowLateJoin: false },
+    registration: {
+      maxParticipants: 2,
+      allowLateJoin,
+      ...(fields === undefined ? {} : { fields }),
+    },
     schedule: {
       timezone: "Asia/Kolkata",
       scheduledAt: new Date("2026-12-20T12:00:00Z"),
@@ -88,7 +113,7 @@ describe("Pulse room lookup", () => {
   afterAll(stopTestMongo);
 
   it("keeps the pre-lobby projection public and requires sign-in for joining", async () => {
-    await quiz("scheduled");
+    await quiz("scheduled", 0, registrationFields);
     const publicView = await lookup("a7k9p2", false, false);
     expect(publicView.body.data).toEqual({
       title: "Quiz",
@@ -99,6 +124,59 @@ describe("Pulse room lookup", () => {
       entry: "pre_lobby",
     });
     expect(await lookup("A7K9P2", true, false)).toMatchObject({ status: 401 });
+    expect((await lookup()).body.data).toEqual(publicView.body.data);
+  });
+
+  it("returns only the configured registration fields in order to an eligible participant", async () => {
+    await quiz("lobby_open", 0, registrationFields);
+    expect(await lookup()).toEqual({
+      status: 200,
+      body: {
+        ok: true,
+        data: {
+          title: "Quiz",
+          roomCode: "A7K9P2",
+          status: "lobby_open",
+          scheduledAt: null,
+          timezone: "Asia/Kolkata",
+          entry: "registration",
+          registrationFields,
+        },
+      },
+    });
+    expect(await lookup("A7K9P2", true, false)).toMatchObject({ status: 401 });
+  });
+
+  it("returns an empty field list for a legacy quiz", async () => {
+    await quiz();
+    expect((await lookup()).body.data).toMatchObject({
+      entry: "registration",
+      registrationFields: [],
+    });
+  });
+
+  it("returns fields during a live quiz only when late joining is enabled", async () => {
+    const id = await quiz("live", 0, registrationFields);
+    expect(await lookup()).toMatchObject({ status: 409 });
+    // Simulate an already configured live quiz with late joining enabled.
+    await PulseQuiz.collection.updateOne(
+      { _id: id },
+      { $set: { "registration.allowLateJoin": true } },
+    );
+    expect((await lookup()).body.data).toMatchObject({
+      entry: "registration",
+      registrationFields,
+    });
+  });
+
+  it("refuses malformed stored definitions instead of sending invalid fields", async () => {
+    await quiz("lobby_open", 0, [
+      { ...registrationFields[0], label: "<script>bad</script>" },
+    ]);
+    expect(await lookup()).toMatchObject({
+      status: 503,
+      body: { error: { code: "SERVICE_UNAVAILABLE" } },
+    });
   });
 
   it("does not expose active room state anonymously or distinguish invalid codes", async () => {
@@ -115,7 +193,7 @@ describe("Pulse room lookup", () => {
   });
 
   it("reports full capacity and permits an existing registration to return", async () => {
-    const id = await quiz("lobby_open", 2);
+    const id = await quiz("lobby_open", 2, registrationFields);
     expect(await lookup()).toMatchObject({
       status: 409,
       body: { error: { message: "This quiz is full" } },
@@ -137,7 +215,7 @@ describe("Pulse room lookup", () => {
   });
 
   it("checks the participant's own durable block before returning state", async () => {
-    const id = await quiz("live");
+    const id = await quiz("live", 0, registrationFields, true);
     await participant(id, {
       registration: "registered",
       blocked: true,

@@ -11,6 +11,10 @@ import {
 } from "@/lib/pulse/constants";
 import { getPulseParticipantIdentity } from "@/lib/pulse/participantAuth";
 import {
+  pulseRegistrationFieldsSchema,
+  type PulseRegistrationField,
+} from "@/lib/pulse/registrationSchemas";
+import {
   resolvePulseEntry,
   type PulseEntryState,
   type ParticipantJoinState,
@@ -27,8 +31,10 @@ export type PulseRoomLookupDto = {
   status: PulseQuizStatus;
   scheduledAt: string | null;
   timezone: string;
-  entry: PulseEntryState;
-};
+} & (
+  | { entry: "registration"; registrationFields: PulseRegistrationField[] }
+  | { entry: Exclude<PulseEntryState, "registration"> }
+);
 
 async function getRoomLookup(
   request: NextRequest,
@@ -76,7 +82,8 @@ async function getRoomLookup(
     ...(!joining ? { status: { $in: ["draft", "scheduled"] } } : {}),
   })
     .select(
-      "title roomCode status schedule registration.maxParticipants registration.allowLateJoin registration.allowIITGAccounts participantCount",
+      "title roomCode status schedule registration.maxParticipants registration.allowLateJoin registration.allowIITGAccounts participantCount" +
+        (identity ? " registration.fields" : ""),
     )
     .lean<
       Pick<
@@ -114,7 +121,7 @@ async function getRoomLookup(
   const entry = resolvePulseEntry(quiz, participant?.state);
   if (!entry.ok) return entry;
 
-  return ok({
+  const details = {
     title: quiz.title,
     roomCode: quiz.roomCode,
     status: quiz.status,
@@ -122,8 +129,25 @@ async function getRoomLookup(
       ? (quiz.schedule?.scheduledAt?.toISOString() ?? null)
       : null,
     timezone: quiz.schedule?.timezone ?? "Asia/Kolkata",
-    entry: entry.data,
-  });
+  };
+
+  if (entry.data === "registration") {
+    const fields = pulseRegistrationFieldsSchema.safeParse(
+      quiz.registration?.fields ?? [],
+    );
+    if (!fields.success)
+      return err(
+        "SERVICE_UNAVAILABLE",
+        "Registration is temporarily unavailable",
+      );
+    return ok<PulseRoomLookupDto>({
+      ...details,
+      entry: "registration",
+      registrationFields: fields.data,
+    });
+  }
+
+  return ok<PulseRoomLookupDto>({ ...details, entry: entry.data });
 }
 
 export async function GET(

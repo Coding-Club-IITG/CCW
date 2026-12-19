@@ -90,6 +90,15 @@ async function seed() {
       ...config.registration,
       maxParticipants: 42,
       allowLateJoin: true,
+      fields: [
+        {
+          fieldId: "team",
+          type: "short-text",
+          label: "Team",
+          required: true,
+          options: [],
+        },
+      ],
     },
     settings: {
       ...config.settings,
@@ -141,7 +150,11 @@ describe("creating a quiz from a past quiz's configuration", () => {
       status: "draft",
       title: "New quiz",
       delivery: { mode: "participant-paced", navigation: "free" },
-      registration: { maxParticipants: 42, allowLateJoin: true },
+      registration: {
+        maxParticipants: 42,
+        allowLateJoin: true,
+        fields: source.toObject().registration?.fields,
+      },
       settings: {
         timer: { overallDurationSeconds: 900, perQuestionEnabled: false },
         reveal: { showCorrectAnswer: true },
@@ -190,7 +203,10 @@ describe("creating a quiz from a past quiz's configuration", () => {
       deckVersion: 0,
       slides: [],
       delivery: { mode: "participant-paced", navigation: "free" },
-      registration: { maxParticipants: 42 },
+      registration: {
+        maxParticipants: 42,
+        fields: source.toObject().registration?.fields,
+      },
       settings: { timer: { overallDurationSeconds: 900 } },
     });
   });

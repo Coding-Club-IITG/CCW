@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 import Button from "@/components/shared/Button";
+import PulseRegistrationForm from "@/components/pulse/PulseRegistrationForm";
 import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/pulse/constants";
 import { readAppResult } from "@/lib/api/result";
 import { PULSE_ENTRY_MESSAGES } from "@/lib/pulse/roomLookup";
@@ -174,6 +175,20 @@ function JoinRoom({
             {signingIn ? "Redirecting…" : "Sign in with Microsoft"}
           </Button>
         </div>
+      )}
+      {lookup?.entry === "registration" && (
+        <section
+          className={styles.section}
+          aria-labelledby="registration-heading"
+        >
+          <h2 id="registration-heading" className={styles.label}>
+            Registration form
+          </h2>
+          <p className={styles.hint}>
+            Registration submission is not yet available.
+          </p>
+          <PulseRegistrationForm fields={lookup.registrationFields} />
+        </section>
       )}
       <section className={styles.section} aria-labelledby="join-heading">
         <h2 id="join-heading" className="sr-only">

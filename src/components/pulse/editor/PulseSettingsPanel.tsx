@@ -5,7 +5,11 @@ import type { ReactNode } from "react";
 import {
   PULSE_DECK_LIMITS,
   PULSE_DELIVERY_MODES,
+  PULSE_REGISTRATION_FIELD_LABELS,
+  PULSE_REGISTRATION_FIELD_TYPES,
+  PULSE_REGISTRATION_LIMITS,
   PULSE_SCORING_MODES,
+  type PulseRegistrationFieldType,
   type PulseScoringMode,
 } from "@/lib/pulse/constants";
 import type {
@@ -14,6 +18,11 @@ import type {
   PulseSettings,
   PulseSlide,
 } from "@/lib/pulse/deckSchemas";
+import {
+  isRegistrationChoice,
+  type PulseRegistrationField,
+} from "@/lib/pulse/registrationSchemas";
+import Button from "@/components/shared/Button";
 
 import styles from "./PulseSettingsPanel.module.scss";
 
@@ -123,6 +132,202 @@ function Check({
           {messages.join(" ")}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+function RegistrationFieldsEditor({
+  fields,
+  errors,
+  onChange,
+}: {
+  fields: PulseRegistrationField[];
+  errors: Record<string, string[]>;
+  onChange: (fields: PulseRegistrationField[]) => void;
+}) {
+  const limits = PULSE_REGISTRATION_LIMITS;
+  const update = (index: number, patch: Partial<PulseRegistrationField>) =>
+    onChange(
+      fields.map((field, i) => (i === index ? { ...field, ...patch } : field)),
+    );
+  const move = (index: number, target: number) => {
+    const next = [...fields];
+    const [field] = next.splice(index, 1);
+    next.splice(target, 0, field);
+    onChange(next);
+  };
+
+  return (
+    <div className={styles.registrationFields}>
+      <h3 className={styles.label}>Custom registration fields</h3>
+      {fields.length === 0 && (
+        <p className={styles.hint}>No custom fields configured.</p>
+      )}
+      {fields.map((field, index) => {
+        const name = `registration.fields.${index}`;
+        const id = `registration-${field.fieldId}`;
+        return (
+          <fieldset key={field.fieldId} className={styles.registrationField}>
+            <legend>Field {index + 1}</legend>
+            <Field
+              label="Label"
+              htmlFor={`${id}-label`}
+              errors={errors}
+              name={`${name}.label`}
+            >
+              <input
+                id={`${id}-label`}
+                type="text"
+                maxLength={limits.maxLabelLength}
+                value={field.label}
+                onChange={(event) =>
+                  update(index, { label: event.target.value })
+                }
+              />
+            </Field>
+            <Field
+              label="Field type"
+              htmlFor={`${id}-type`}
+              errors={errors}
+              name={`${name}.type`}
+            >
+              <select
+                id={`${id}-type`}
+                value={field.type}
+                onChange={(event) => {
+                  const type = event.target.value as PulseRegistrationFieldType;
+                  update(index, {
+                    type,
+                    options: isRegistrationChoice(type)
+                      ? isRegistrationChoice(field.type)
+                        ? field.options
+                        : ["", ""]
+                      : [],
+                  });
+                }}
+              >
+                {PULSE_REGISTRATION_FIELD_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {PULSE_REGISTRATION_FIELD_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Check
+              label="Required"
+              checked={field.required}
+              errors={errors}
+              name={`${name}.required`}
+              onChange={(required) => update(index, { required })}
+            />
+            {isRegistrationChoice(field.type) && (
+              <Field
+                label="Options"
+                htmlFor={`${id}-option-0`}
+                errors={errors}
+                name={`${name}.options`}
+              >
+                {field.options.map((option, optionIndex) => (
+                  <div className={styles.registrationOption} key={optionIndex}>
+                    <input
+                      id={`${id}-option-${optionIndex}`}
+                      aria-label={`Option ${optionIndex + 1}`}
+                      type="text"
+                      maxLength={limits.maxOptionLength}
+                      value={option}
+                      onChange={(event) =>
+                        update(index, {
+                          options: field.options.map((value, i) =>
+                            i === optionIndex ? event.target.value : value,
+                          ),
+                        })
+                      }
+                    />
+                    <Button
+                      size="small"
+                      variant="ghost"
+                      disabled={field.options.length <= 2}
+                      aria-label={`Remove option ${optionIndex + 1}`}
+                      onClick={() =>
+                        update(index, {
+                          options: field.options.filter(
+                            (_, i) => i !== optionIndex,
+                          ),
+                        })
+                      }
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  size="small"
+                  disabled={field.options.length >= limits.maxOptions}
+                  onClick={() =>
+                    update(index, { options: [...field.options, ""] })
+                  }
+                >
+                  Add option
+                </Button>
+              </Field>
+            )}
+            {errors[`${name}.fieldId`]?.map((error) => (
+              <p key={error} className={styles.error} role="alert">
+                {error}
+              </p>
+            ))}
+            <div className={styles.registrationActions}>
+              <Button
+                size="small"
+                disabled={index === 0}
+                aria-label={`Move field ${index + 1} up`}
+                onClick={() => move(index, index - 1)}
+              >
+                Up
+              </Button>
+              <Button
+                size="small"
+                disabled={index === fields.length - 1}
+                aria-label={`Move field ${index + 1} down`}
+                onClick={() => move(index, index + 1)}
+              >
+                Down
+              </Button>
+              <Button
+                size="small"
+                variant="danger"
+                aria-label={`Remove field ${index + 1}`}
+                onClick={() => onChange(fields.filter((_, i) => i !== index))}
+              >
+                Remove
+              </Button>
+            </div>
+          </fieldset>
+        );
+      })}
+      {errors["registration.fields"]?.map((error) => (
+        <p key={error} className={styles.error} role="alert">
+          {error}
+        </p>
+      ))}
+      <Button
+        size="small"
+        disabled={fields.length >= limits.maxFields}
+        onClick={() =>
+          onChange([
+            ...fields,
+            {
+              fieldId: globalThis.crypto.randomUUID(),
+              label: "",
+              type: "short-text",
+              required: false,
+              options: [],
+            },
+          ])
+        }
+      >
+        Add registration field
+      </Button>
     </div>
   );
 }
@@ -303,6 +508,11 @@ export default function PulseSettingsPanel({
           errors={errors}
           name="registration.allowLateJoin"
           onChange={(allowLateJoin) => setRegistration({ allowLateJoin })}
+        />
+        <RegistrationFieldsEditor
+          fields={registration.fields}
+          errors={errors}
+          onChange={(fields) => setRegistration({ fields })}
         />
       </fieldset>
 

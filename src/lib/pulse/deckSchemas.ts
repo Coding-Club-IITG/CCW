@@ -15,6 +15,7 @@ import {
 } from "@/lib/pulse/constants";
 
 import { validatePulseMarkdown } from "@/lib/pulse/markdownPolicy";
+import { pulseRegistrationFieldsSchema } from "@/lib/pulse/registrationSchemas";
 
 const text = (label: string) =>
   z.string().trim().min(1, `${label} is required.`);
@@ -160,6 +161,7 @@ export const pulseRegistrationSchema = z.strictObject({
     )
     .default(PULSE_DEFAULT_MAX_PARTICIPANTS),
   allowLateJoin: z.boolean().default(PULSE_DEFAULT_ALLOW_LATE_JOIN),
+  fields: pulseRegistrationFieldsSchema.default([]),
 });
 
 export const pulseSettingsSchema = z.strictObject({

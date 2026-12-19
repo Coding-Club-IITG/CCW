@@ -15,10 +15,32 @@ describe("PulseQuiz", () => {
     expect(quiz.registration?.maxParticipants).toBe(500);
     expect(quiz.registration?.allowLateJoin).toBe(false);
     expect(quiz.registration?.allowGuests).toBe(false);
+    expect(quiz.registration?.fields).toEqual([]);
     expect(quiz.slides).toHaveLength(0);
     expect(quiz.hostAssignments).toHaveLength(0);
     expect(quiz.participantCount).toBe(0);
     expect(quiz.checkpoint?.lastCompletedSlideIndex).toBe(-1);
+  });
+
+  it("validates registration definitions through the model", async () => {
+    const field = {
+      fieldId: "team",
+      label: "Team",
+      type: "short-text",
+      required: true,
+      options: [],
+    };
+    const quiz = minimal({ registration: { fields: [field] } });
+    await expect(quiz.validate()).resolves.toBeUndefined();
+    expect(quiz.toObject().registration?.fields).toEqual([field]);
+    await expect(
+      minimal({ registration: { fields: [field, field] } }).validate(),
+    ).rejects.toThrow("unique");
+    await expect(
+      minimal({
+        registration: { fields: [{ ...field, label: "<script>bad</script>" }] },
+      }).validate(),
+    ).rejects.toThrow("HTML and scripts");
   });
 
   it.each([
@@ -335,6 +357,27 @@ describe("PulseQuiz", () => {
       });
       expect(native.mock.calls[0][0]).toEqual({
         $and: [filter, { status: { $in: ["draft", "scheduled"] } }],
+      });
+    });
+
+    it("fences document registration saves against the current database status", async () => {
+      const quiz = stored("draft");
+      quiz.set("registration.fields", [
+        { fieldId: "team", label: "Team", type: "short-text", required: true },
+      ]);
+      const native = vi
+        .spyOn(PulseQuiz.collection, "updateOne")
+        .mockResolvedValue({
+          acknowledged: true,
+          matchedCount: 0,
+          modifiedCount: 0,
+          upsertedCount: 0,
+          upsertedId: null,
+        } as never);
+      await expect(quiz.save()).rejects.toThrow();
+      expect(native.mock.calls[0][0]).toMatchObject({
+        _id: quiz._id,
+        $and: [{}, { status: { $in: ["draft", "scheduled"] } }],
       });
     });
 

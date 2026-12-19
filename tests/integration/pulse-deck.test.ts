@@ -17,6 +17,10 @@ import { POST as acquire } from "@/app/api/pulse/host/[quizId]/lock/route";
 import { defaultPulseConfig, type PulseSlide } from "@/lib/pulse/deckSchemas";
 import { createDeckEditorStore, isDirty } from "@/lib/pulse/deckEditorStore";
 import { acquireEditorLock } from "@/lib/pulse/editorLock";
+import {
+  pulseRegistrationAnswersSchema,
+  type PulseRegistrationField,
+} from "@/lib/pulse/registrationSchemas";
 import PulseAuditEvent from "@/models/PulseAuditEvent";
 import PulseQuiz from "@/models/PulseQuiz";
 import User from "@/models/User";
@@ -233,6 +237,237 @@ function beforeNextWrite(before: () => Promise<void>) {
     return query;
   }) as never);
 }
+
+describe("registration fields", () => {
+  const team: PulseRegistrationField = {
+    fieldId: "team",
+    type: "short-text",
+    label: "Team",
+    required: true,
+    options: [],
+  };
+  const track: PulseRegistrationField = {
+    fieldId: "track",
+    type: "single-select",
+    label: "Track",
+    required: false,
+    options: ["Web", "Systems"],
+  };
+  const registration = (fields: PulseRegistrationField[]) => ({
+    ...defaultPulseConfig().registration,
+    fields,
+  });
+
+  it("allows registration field writes only for the assigned Microsoft host holding the lock", async () => {
+    const owner = await makeUser("owner@iitg.ac.in");
+    const cohost = await makeUser("cohost@iitg.ac.in");
+    const outsider = await makeUser("outsider@iitg.ac.in");
+    const admin = await makeUser("admin@iitg.ac.in", "Admin");
+    const quizId = await makeQuiz(owner, {
+      coHostIds: [cohost.id],
+      hostAssignments: [
+        {
+          email: owner.email,
+          role: "owner",
+          userId: owner.id,
+          assignedBy: owner.id,
+        },
+        {
+          email: cohost.email,
+          role: "cohost",
+          userId: cohost.id,
+          assignedBy: owner.id,
+        },
+      ],
+    });
+    const token = await lock(quizId, owner.email);
+    const attempted = { registration: registration([team]) };
+    for (const provider of ["development", "google", undefined]) {
+      const sessionKey = `owner-${provider}`;
+      sessions.set(sessionKey, {
+        user: { ...owner, access: "Member" },
+        session: { authProvider: provider },
+      });
+      expect(
+        (await json(await save(quizId, sessionKey, token, 0, attempted))).error
+          ?.code,
+      ).toBe("PULSE_NOT_HOST");
+      expect(
+        (await json(await call(getDeck, sessionKey, { quizId }))).error?.code,
+      ).toBe("PULSE_NOT_HOST");
+    }
+    for (const user of [outsider, admin]) {
+      expect(
+        (await json(await save(quizId, user.email, token, 0, attempted))).error
+          ?.code,
+      ).toBe("PULSE_NOT_HOST");
+    }
+    expect(
+      (await json(await save(quizId, "anonymous", token, 0, attempted))).error
+        ?.code,
+    ).toBe("PULSE_NOT_AUTHORIZED");
+    expect(
+      (await json(await save(quizId, cohost.email, token, 0, attempted))).error
+        ?.code,
+    ).toBe("CONFLICT");
+    expect(
+      (await PulseQuiz.findById(quizId).lean())?.registration?.fields,
+    ).toEqual([]);
+    expect(await auditCount(quizId)).toBe(0);
+
+    expect(
+      (await json(await save(quizId, owner.email, token, 0, attempted))).ok,
+    ).toBe(true);
+    await expire(quizId);
+    const cohostToken = await lock(quizId, cohost.email);
+    expect(
+      (
+        await json(
+          await save(quizId, cohost.email, cohostToken, 1, {
+            registration: registration([track]),
+          }),
+        )
+      ).ok,
+    ).toBe(true);
+    expect(
+      (await PulseQuiz.findById(quizId).lean())?.registration?.fields,
+    ).toEqual([track]);
+    expect(await auditCount(quizId)).toBe(2);
+  });
+
+  it("persists only explicitly saved fields and preserves their IDs and order on edit, reorder and removal", async () => {
+    const owner = await makeUser("owner@iitg.ac.in");
+    const quizId = await makeQuiz(owner, { slides: slides() });
+    const token = await lock(quizId, owner.email);
+    const loaded = await json(await call(getDeck, owner.email, { quizId }));
+    expect(loaded.data.registration.fields).toEqual([]);
+    const store = createDeckEditorStore(loaded.data, { canEdit: true });
+    store.actions.updateConfig({ registration: registration([team, track]) });
+    expect(
+      (await PulseQuiz.findById(quizId).lean())?.registration?.fields,
+    ).toEqual([]);
+    const first = await json(
+      await save(quizId, owner.email, token, 0, {
+        registration: store.actions.beginSave()!.registration,
+      }),
+    );
+    expect(first.ok).toBe(true);
+    store.actions.saveSucceeded(first.data);
+    const edited = [{ ...track, label: "Preferred track" }, team];
+    store.actions.updateConfig({ registration: registration(edited) });
+    const second = await json(
+      await save(quizId, owner.email, token, 1, {
+        registration: store.actions.beginSave()!.registration,
+      }),
+    );
+    expect(second.data.registration.fields).toEqual(edited);
+    store.actions.saveSucceeded(second.data);
+    store.actions.updateConfig({ registration: registration([edited[0]]) });
+    const third = await json(
+      await save(quizId, owner.email, token, 2, {
+        registration: store.actions.beginSave()!.registration,
+      }),
+    );
+    expect(third.ok).toBe(true);
+    const reloaded = await json(await call(getDeck, owner.email, { quizId }));
+    expect(reloaded.data.registration.fields).toEqual([edited[0]]);
+    expect(
+      (await PulseQuiz.findById(quizId).lean())?.registration?.fields,
+    ).toEqual([edited[0]]);
+    // The same answer rules can be used by the future registration endpoint with persisted fields.
+    const answers = pulseRegistrationAnswersSchema(
+      reloaded.data.registration.fields,
+    );
+    expect(answers.parse({ track: "Web" })).toEqual({ track: "Web" });
+    expect(answers.safeParse({ track: "Other" }).success).toBe(false);
+    expect(answers.safeParse({ name: "CCW profile name" }).success).toBe(false);
+    expect(await auditCount(quizId)).toBe(3);
+  });
+
+  it("rejects invalid definitions with field errors and leaves the saved quiz unchanged", async () => {
+    const owner = await makeUser("owner@iitg.ac.in");
+    const quizId = await makeQuiz(owner);
+    const token = await lock(quizId, owner.email);
+    const invalid = await json(
+      await save(quizId, owner.email, token, 0, {
+        registration: registration([
+          { ...team, label: "<script>bad</script>" },
+          { ...track, options: ["Web", "Web"] },
+        ]),
+      }),
+    );
+    expect(invalid.error?.code).toBe("VALIDATION_ERROR");
+    expect(invalid.error?.fields).toHaveProperty([
+      "registration.fields.0.label",
+    ]);
+    expect(invalid.error?.fields).toHaveProperty([
+      "registration.fields.1.options.1",
+    ]);
+    expect(
+      (await PulseQuiz.findById(quizId).lean())?.registration?.fields,
+    ).toEqual([]);
+    expect(await auditCount(quizId)).toBe(0);
+  });
+
+  it("rejects field saves after losing the lock or when the lobby opens during a save", async () => {
+    const owner = await makeUser("owner@iitg.ac.in");
+    const quizId = await makeQuiz(owner, {
+      slides: slides(),
+      registration: registration([team]),
+    });
+    const expired = await lock(quizId, owner.email);
+    await expire(quizId);
+    expect(
+      (
+        await json(
+          await save(quizId, owner.email, expired, 0, {
+            registration: registration([track]),
+          }),
+        )
+      ).error?.code,
+    ).toBe("CONFLICT");
+    const token = await lock(quizId, owner.email);
+    beforeNextWrite(() => openLobby(quizId));
+    const raced = await json(
+      await save(quizId, owner.email, token, 0, {
+        registration: registration([track]),
+      }),
+    );
+    expect(raced.error?.code).toBe("CONFLICT");
+    const stored = await PulseQuiz.findById(quizId).lean();
+    expect(stored?.status).toBe("lobby_open");
+    expect(stored?.registration?.fields).toEqual([team]);
+    expect(
+      (
+        await json(
+          await save(quizId, owner.email, token, 0, {
+            registration: registration([]),
+          }),
+        )
+      ).error?.code,
+    ).toBe("CONFLICT");
+    expect(await auditCount(quizId)).toBe(0);
+  });
+
+  it("rejects registration changes from a stale document or direct update after lobby opening", async () => {
+    const owner = await makeUser("owner@iitg.ac.in");
+    const quizId = await makeQuiz(owner, {
+      registration: registration([team]),
+    });
+    const stale = (await PulseQuiz.findById(quizId))!;
+    await openLobby(quizId);
+    stale.set("registration.fields", [track]);
+    await expect(stale.save()).rejects.toThrow();
+    const update = await PulseQuiz.updateOne(
+      { _id: quizId },
+      { $set: { "registration.fields": [track] } },
+    );
+    expect(update.matchedCount).toBe(0);
+    expect(
+      (await PulseQuiz.findById(quizId).lean())?.registration?.fields,
+    ).toEqual([team]);
+  });
+});
 
 describe("deck save and reload", () => {
   it("persists the visible order after reordering and independently editing a duplicate", async () => {
@@ -732,7 +967,7 @@ describe("loading stored decks", () => {
         leaderboard: { enabled: true },
         randomization: { enabled: false },
       },
-      registration: { allowGuests: false, maxParticipants: 500 },
+      registration: { allowGuests: false, maxParticipants: 500, fields: [] },
     });
     expect(deck.slides.map((s: PulseSlide) => [s.slideId, s.order])).toEqual([
       ["s1", 0],
