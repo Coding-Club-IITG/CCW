@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { PULSE_QUIZ_STATUSES } from "@/lib/pulse/constants";
-import { resolvePulseEntry } from "@/lib/pulse/roomLookup";
+import {
+  PULSE_ACCESS_ENDED_MESSAGE,
+  resolvePulseEntry,
+} from "@/lib/pulse/roomLookup";
 
 const join = {
   status: "lobby_open" as const,
@@ -32,7 +35,7 @@ describe("participant entry routing", () => {
       resolvePulseEntry({ ...join, status }, { ...registered, blocked: true }),
     ).toMatchObject({
       ok: false,
-      error: { message: "You have been blocked from this quiz" },
+      error: { message: PULSE_ACCESS_ENDED_MESSAGE },
     });
   });
   it("uses capacity only for new registrations", () => {

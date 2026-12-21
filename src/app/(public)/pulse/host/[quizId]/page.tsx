@@ -4,6 +4,7 @@ import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 
 import PulseCoHostPanel from "@/components/pulse/PulseCoHostPanel";
+import PulseParticipantPanel from "@/components/pulse/PulseParticipantPanel";
 import PulseSignInPrompt from "@/components/pulse/PulseSignInPrompt";
 import PulseOpenLobbyButton from "@/components/pulse/PulseOpenLobbyButton";
 import BackLink from "@/components/shared/BackLink";
@@ -153,6 +154,8 @@ export default async function PulseHostQuizPage({
           apiBase="/api/pulse/host"
         />
       </div>
+
+      <PulseParticipantPanel quizId={quiz.id} apiBase="/api/pulse/host" />
     </div>
   );
 }

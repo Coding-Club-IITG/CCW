@@ -107,6 +107,14 @@ export const PULSE_DEFAULT_MCQ_POINTS = 100;
 export const PULSE_DEFAULT_MAX_PARTICIPANTS = 500;
 export const PULSE_DEFAULT_ALLOW_LATE_JOIN = false;
 
+export const PULSE_PARTICIPANT_REGISTRATION_STATES = [
+  "pending",
+  "registered",
+  "removed",
+] as const;
+export type PulseParticipantRegistrationState =
+  (typeof PULSE_PARTICIPANT_REGISTRATION_STATES)[number];
+
 export const PULSE_REGISTRATION_FIELD_TYPES = [
   "short-text",
   "long-text",
@@ -174,6 +182,9 @@ export const PULSE_AUDIT_EVENT_TYPES = [
   "host.linked",
   "deck.saved",
   "lobby.opened",
+  "participant.removed",
+  "participant.blocked",
+  "participant.unblocked",
 ] as const;
 export type PulseAuditEventType = (typeof PULSE_AUDIT_EVENT_TYPES)[number];
 

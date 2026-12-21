@@ -30,6 +30,8 @@ export type PulseEntryState =
   | "paused"
   | "interaction_locked";
 
+export const PULSE_ACCESS_ENDED_MESSAGE = "Your access to this quiz has ended.";
+
 export const PULSE_ENTRY_MESSAGES: Record<PulseEntryState, string> = {
   pre_lobby: "Registration opens soon",
   registration: "Registration is open",
@@ -43,8 +45,7 @@ export function resolvePulseEntry(
   quiz: JoinQuiz,
   participant?: ParticipantJoinState,
 ) {
-  if (participant?.blocked)
-    return err("FORBIDDEN", "You have been blocked from this quiz");
+  if (participant?.blocked) return err("FORBIDDEN", PULSE_ACCESS_ENDED_MESSAGE);
   switch (quiz.status) {
     case "completed":
     case "cancelled":
