@@ -1,0 +1,316 @@
+import {
+  getViewerPermissions,
+  resolveViewerKind,
+  type PulseRoomAudience,
+  type PulseViewer,
+} from "@/lib/pulse/realtime/permissions";
+import type {
+  PulseRealtimeQuizStatus,
+  PulseSnapshot,
+} from "@/lib/pulse/realtime/protocol";
+
+/* ---------- Source state types (server-only, never sent raw) ---------- */
+
+export type PulseSourceParticipant = {
+  participantId: string;
+  actorId: string;
+  displayName: string;
+  email: string;
+  registrationResponses: Record<string, unknown>;
+  removed: boolean;
+  blocked: boolean;
+  score?: number;
+  selectedOptions?: number[];
+};
+
+export type PulseSourceQuestion = {
+  slideId: string;
+  prompt: string;
+  options: string[];
+  correctOptions: number[];
+  answerRevealed: boolean;
+};
+
+export type PulseSourceQaEntry = {
+  entryId: string;
+  text: string;
+  anonymous: boolean;
+  authorId: string;
+  authorDisplayName: string;
+  authorEmail: string;
+  upvotes: number;
+};
+
+export type PulseSourceQuizState = {
+  quizId: string;
+  version: number;
+  serverTime: string;
+  status: PulseRealtimeQuizStatus;
+  activeSlideId?: string | null;
+  answerRevealed?: boolean;
+  question?: PulseSourceQuestion | null;
+  aggregates?: {
+    participantCount: number;
+    optionCounts?: Record<string, number>;
+  };
+  participants?: PulseSourceParticipant[];
+  qaEntries?: PulseSourceQaEntry[];
+  /** Test-only counter value for Phase 4 transport tests. */
+  counter?: number;
+  /** Any internal/server-only metadata — MUST NEVER be projected to clients. */
+  internal?: Record<string, unknown>;
+};
+
+export type PulseEventAudience = "base" | PulseRoomAudience | "self";
+
+export type PulseSourceEvent = {
+  eventId: string;
+  quizId: string;
+  version: number;
+  type: string;
+  serverTime: string;
+  /** Which audience may receive this event. */
+  audience: PulseEventAudience;
+  /** Required when `audience === "self"`: only this actor ID receives the event. */
+  targetActorId?: string;
+  /** Previous quiz version visible to this recipient's role (set by server/4.3). */
+  prevVisibleVersion?: number;
+  payload: Record<string, unknown>;
+};
+
+/* ---------- Explicit allowlisted projectors ---------- */
+
+function projectQuestion(
+  question: PulseSourceQuestion | null | undefined,
+  canSeeUnrevealedAnswers: boolean,
+) {
+  if (!question) return null;
+  const includeAnswer = question.answerRevealed || canSeeUnrevealedAnswers;
+  return {
+    slideId: question.slideId,
+    prompt: question.prompt,
+    options: [...question.options],
+    answerRevealed: question.answerRevealed,
+    ...(includeAnswer ? { correctOptions: [...question.correctOptions] } : {}),
+  };
+}
+
+function projectQaEntry(
+  entry: PulseSourceQaEntry,
+  canSeeAnonymousAuthor: boolean,
+) {
+  const showAuthor = !entry.anonymous || canSeeAnonymousAuthor;
+  return {
+    entryId: entry.entryId,
+    text: entry.text,
+    anonymous: entry.anonymous,
+    upvotes: entry.upvotes,
+    ...(showAuthor
+      ? {
+          authorDisplayName: entry.authorDisplayName,
+          ...(canSeeAnonymousAuthor ? { authorEmail: entry.authorEmail } : {}),
+        }
+      : {}),
+  };
+}
+
+/**
+ * Projects full server-side quiz state into the exact fields allowed for `viewer`.
+ * Uses explicit field allowlists (never spreads raw source objects).
+ */
+export function projectSnapshot(
+  viewer: PulseViewer,
+  source: PulseSourceQuizState,
+): PulseSnapshot {
+  const perms = getViewerPermissions(viewer);
+  const viewerKind = resolveViewerKind(viewer);
+  const state: Record<string, unknown> = {};
+
+  if (source.activeSlideId !== undefined) {
+    state.activeSlideId = source.activeSlideId;
+  }
+
+  if (source.counter !== undefined) {
+    state.counter = source.counter;
+  }
+
+  if (source.question !== undefined) {
+    state.question = projectQuestion(
+      source.question,
+      perms.canSeeUnrevealedAnswers,
+    );
+  }
+
+  if (source.aggregates && perms.canSeeAggregates) {
+    state.aggregates = {
+      participantCount: source.aggregates.participantCount,
+      ...(source.aggregates.optionCounts
+        ? { optionCounts: { ...source.aggregates.optionCounts } }
+        : {}),
+    };
+  }
+
+  if (source.qaEntries) {
+    state.qaEntries = source.qaEntries.map((entry) =>
+      projectQaEntry(entry, perms.canSeeAnonymousAuthor),
+    );
+  }
+
+  // Host/presenter directory: explicit allowlist for management eyes only.
+  if (
+    source.participants &&
+    (perms.canSeeParticipantEmails || perms.canSeeRegistrationResponses)
+  ) {
+    state.participants = source.participants.map((p) => ({
+      participantId: p.participantId,
+      displayName: p.displayName,
+      removed: p.removed,
+      blocked: p.blocked,
+      ...(perms.canSeeParticipantEmails ? { email: p.email } : {}),
+      ...(perms.canSeeRegistrationResponses
+        ? { registrationResponses: structuredClone(p.registrationResponses) }
+        : {}),
+    }));
+  }
+
+  // Personal state: strictly restricted to the authenticated participant themselves.
+  // Never includes emails, other participants' records, or registration responses.
+  if (perms.canSeeSelfState && source.participants) {
+    const mine = source.participants.find(
+      (p) => p.actorId === viewer.actor.id,
+    );
+    if (mine) {
+      state.self = {
+        participantId: mine.participantId,
+        displayName: mine.displayName,
+        ...(mine.score !== undefined ? { score: mine.score } : {}),
+        ...(mine.selectedOptions !== undefined
+          ? { selectedOptions: [...mine.selectedOptions] }
+          : {}),
+      };
+    }
+  }
+
+  state.viewerRole = viewerKind;
+
+  return {
+    type: "pulse.snapshot",
+    quizId: source.quizId,
+    version: source.version,
+    serverTime: source.serverTime,
+    quiz: { status: source.status },
+    ...(Object.keys(state).length > 0 ? { state } : {}),
+  };
+}
+
+/**
+ * Returns true if `viewer` is authorized to receive `event` at all.
+ */
+export function isEventVisibleToViewer(
+  viewer: PulseViewer,
+  event: PulseSourceEvent,
+): boolean {
+  if (event.quizId !== viewer.quizId) return false;
+  const perms = getViewerPermissions(viewer);
+  if (event.audience === "base") return true;
+  if (event.audience === "self") {
+    return (
+      event.targetActorId !== undefined &&
+      event.targetActorId === viewer.actor.id
+    );
+  }
+  return perms.rooms.includes(event.audience);
+}
+
+const PUBLIC_STATE_EVENT_KEYS = new Set([
+  "status",
+  "activeSlideId",
+  "answerRevealed",
+  "delta",
+  "value",
+  "participantCount",
+  "optionCounts",
+]);
+
+/**
+ * Projects a single incremental event for `viewer`, or returns `null` when
+ * the viewer is not permitted to see this event at all.
+ */
+export function projectEvent(
+  viewer: PulseViewer,
+  event: PulseSourceEvent,
+): {
+  eventId: string;
+  quizId: string;
+  version: number;
+  type: string;
+  serverTime: string;
+  prevVisibleVersion?: number;
+  payload: Record<string, unknown>;
+} | null {
+  if (!isEventVisibleToViewer(viewer, event)) return null;
+  const perms = getViewerPermissions(viewer);
+
+  let payload: Record<string, unknown>;
+
+  if (event.type === "quiz.state.changed") {
+    payload = { status: event.payload.status };
+  } else if (event.type === "counter.incremented") {
+    payload = {
+      delta: event.payload.delta,
+      value: event.payload.value,
+    };
+  } else if (event.type === "question.updated" && event.payload.question) {
+    payload = {
+      question: projectQuestion(
+        event.payload.question as PulseSourceQuestion,
+        perms.canSeeUnrevealedAnswers,
+      ),
+    };
+  } else if (event.type === "qa.entry.added" && event.payload.entry) {
+    payload = {
+      entry: projectQaEntry(
+        event.payload.entry as PulseSourceQaEntry,
+        perms.canSeeAnonymousAuthor,
+      ),
+    };
+  } else if (event.audience === "self") {
+    // Target actor already verified above; strip any server-only / email / registration fields.
+    payload = Object.fromEntries(
+      Object.entries(event.payload).filter(
+        ([key]) =>
+          key !== "email" &&
+          key !== "registrationResponses" &&
+          key !== "internal" &&
+          key !== "correctOptions",
+      ),
+    );
+  } else if (perms.canSeeHostEvents && event.audience === "hosts") {
+    payload = structuredClone(event.payload);
+  } else {
+    // Explicit allowlist fallback for shared base/participant/presenter-view events.
+    payload = Object.fromEntries(
+      Object.entries(event.payload).filter(([key]) =>
+        PUBLIC_STATE_EVENT_KEYS.has(key),
+      ),
+    );
+    if (
+      event.payload.answerRevealed === true &&
+      Array.isArray(event.payload.correctOptions)
+    ) {
+      payload.correctOptions = [...event.payload.correctOptions];
+    }
+  }
+
+  return {
+    eventId: event.eventId,
+    quizId: event.quizId,
+    version: event.version,
+    type: event.type,
+    serverTime: event.serverTime,
+    ...(event.prevVisibleVersion !== undefined
+      ? { prevVisibleVersion: event.prevVisibleVersion }
+      : {}),
+    payload,
+  };
+}

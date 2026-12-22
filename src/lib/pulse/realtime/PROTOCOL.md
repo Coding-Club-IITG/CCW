@@ -142,9 +142,16 @@ public event arrives at v13:
 
 ## Integration Points
 
-- **Phase 4.2 (Authentication):** supply `PulseVerifiedActor` and the
-  `authorize` callback (re-checking current permissions on every call).
+- **Phase 4.2 (Authentication & Socket.IO):**
+  - [permissions.ts](./permissions.ts): viewer permission table (`PULSE_VIEWER_PERMISSIONS`), server-derived room names (`pulse:quiz:<quizId>`, `:hosts`, `:presenter`, `:participants`, `:presenter-view`), and command permission checks (`canViewerPerformCommand`).
+  - [projector.ts](./projector.ts): explicit allowlist snapshot/event projectors (`projectSnapshot`, `projectEvent`, `isEventVisibleToViewer`) excluding private registration fields, other users' emails, anonymous authorship, unrevealed answers, and personal state across viewers.
+  - [auth.ts](./auth.ts): verified identity (`createDefaultIdentityResolver`), quiz-bound HMAC guest recovery tokens (`createGuestRecoveryToken`, `verifyGuestRecoveryToken`), and membership resolver (`createProductionMembershipResolver`).
+  - [socketServer.ts](./socketServer.ts): singleton Socket.IO attachment (`attachPulseSocketServer`), connection/join/leave/disconnect/command/snapshot handlers, multi-tab access refresh & revocation (`refreshUserAccess`, `revokeUserAccess`), and Phase 4.4 lifecycle hooks (`onConnect`, `onJoin`, `onLeave`, `onDisconnect`, `onAccessRevoked`).
 - **Phase 4.3 (State Mutation):** supply `execute` (mutating quiz state and
   returning `{ version, result, event }`) and `reconcile` (detecting whether a
   mutation for `(quizId, actor, command, idempotencyKey)` already committed).
-  Only set `event` on `reconcile` if guaranteed not yet broadcast.
+  Only set `event` on `reconcile` if guaranteed not yet broadcast. Pass viewer
+  and source state into `projectSnapshot`/`projectEvent` or `deliverEvent`
+  without reimplementing permissions.
+- **Phase 4.4 (Presence & Connection Lifecycle):** attach to
+  `PulseConnectionLifecycleHooks` on `attachPulseSocketServer`.

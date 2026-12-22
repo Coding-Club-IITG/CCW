@@ -262,6 +262,8 @@ export const pulseJoinMessageSchema = z.strictObject({
   requestId: pulseRequestIdSchema,
   /** Last quiz version the client applied (omit when joining fresh). */
   lastSeenVersion: pulseVersionSchema.optional(),
+  /** Request shared-screen presenter view (honored only for authorized hosts). */
+  presenterView: z.boolean().optional(),
 });
 export type PulseJoinMessage = z.infer<typeof pulseJoinMessageSchema>;
 
