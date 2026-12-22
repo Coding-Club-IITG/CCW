@@ -1,0 +1,172 @@
+{
+  "generatedAt": "2026-12-22T13:51:44.582Z",
+  "browserSuite": {
+    "environment": "scripted",
+    "targetUrl": "http://127.0.0.1:56386",
+    "harnessUrl": "http://127.0.0.1:56386/harness",
+    "passed": true,
+    "checks": [
+      {
+        "name": "multi-viewer-projection-and-isolation",
+        "passed": true,
+        "expected": "H, P1, P2 agree on Quiz A shared state; private fields stay scoped; B1 sees only Quiz B",
+        "observed": "H=owner(v10), P1=participant(v10), P2=guest(v10), B1=Quiz B(v1); zero private leaks",
+        "durationMs": 97
+      },
+      {
+        "name": "offline-reconnect-and-idempotent-retry",
+        "passed": true,
+        "expected": "P2 updates immediately; B1 receives nothing; P1 converges on reconnect; retry k1 causes no second mutation",
+        "observed": "P1 converged to counter=1 on reconnect; retry r2/k1 replayed with no duplicate mutation",
+        "durationMs": 166
+      },
+      {
+        "name": "failure-injection-dropped-ack",
+        "passed": true,
+        "expected": "Command commits once while ack is dropped; retry with new requestId returns replayed=true",
+        "observed": "Dropped ack recovered via retry r-drop-2/k-drop-1; counter=3 (1 mutation)",
+        "durationMs": 93
+      },
+      {
+        "name": "failure-injection-delayed-snapshot",
+        "passed": true,
+        "expected": "Delayed snapshot still converges cleanly",
+        "observed": "Snapshot received after 250ms delay; counter=3",
+        "durationMs": 332
+      },
+      {
+        "name": "failure-injection-duplicate-event",
+        "passed": true,
+        "expected": "Duplicate pulse.event is ignored without double-applying counter",
+        "observed": "Duplicate event ignored; counter=4",
+        "durationMs": 41
+      },
+      {
+        "name": "failure-injection-skipped-update-gap-recovery",
+        "passed": true,
+        "expected": "Skipped update creates version gap; client requests snapshot and converges",
+        "observed": "Gap detected on P2; snapshot recovered counter=6",
+        "durationMs": 69
+      },
+      {
+        "name": "access-revocation-and-blocked-reconnect",
+        "passed": true,
+        "expected": "Revoked P1 receives pulse.access.ended, disconnects, and cannot reconnect or receive updates",
+        "observed": "P1 revoked (PULSE_NOT_AUTHORIZED); P2 reached counter=7",
+        "durationMs": 118
+      },
+      {
+        "name": "filtered-host-event-catchup",
+        "passed": true,
+        "expected": "Participant catches up across host-only version without snapshot or restricted data",
+        "observed": "P2 caught up to v18 via prevVisibleVersion=16 with 0 snapshots",
+        "durationMs": 29
+      },
+      {
+        "name": "negative-proof-catches-cross-room-leak",
+        "passed": true,
+        "expected": "Suite detects intentional Quiz A -> Quiz B event leak",
+        "observed": "Detected intentional cross-room leak of quizId=A packet inside Quiz B viewer",
+        "durationMs": 788
+      },
+      {
+        "name": "negative-proof-catches-stale-state",
+        "passed": true,
+        "expected": "Suite detects intentional stale snapshot state",
+        "observed": "Detected stale snapshot: H counter=2 vs P1 counter=1",
+        "durationMs": 813
+      }
+    ],
+    "timingsMs": {
+      "join": [
+        213,
+        154,
+        195,
+        190,
+        155,
+        153,
+        164,
+        145
+      ],
+      "ack": [
+        19
+      ],
+      "reconnect": [
+        54
+      ]
+    },
+    "serverMutationCount": 1,
+    "redisLatencyMs": null
+  },
+  "loadSmoke": {
+    "environment": "scripted",
+    "targetUrl": "http://127.0.0.1:53627",
+    "config": {
+      "socketPath": "/api/pulse/socket",
+      "environment": "scripted",
+      "rooms": 3,
+      "clientsPerRoom": 10,
+      "rampSeconds": 2,
+      "reconnectRate": 0.2,
+      "mutationsPerRoom": 3
+    },
+    "startedAt": "2026-12-22T13:51:41.750Z",
+    "finishedAt": "2026-12-22T13:51:44.504Z",
+    "durationMs": 2754,
+    "plannedClients": 30,
+    "actualConcurrencyReached": 30,
+    "joinSuccess": 30,
+    "joinFailed": 0,
+    "reconnectAttempted": 6,
+    "reconnectSuccess": 6,
+    "reconnectFailed": 0,
+    "failedRequests": 0,
+    "expectedMutations": 9,
+    "observedServerMutations": 9,
+    "duplicateMutations": 0,
+    "missedUpdates": 0,
+    "latencies": {
+      "join": {
+        "count": 30,
+        "minMs": 6.8,
+        "avgMs": 12.74,
+        "p50Ms": 10.38,
+        "p95Ms": 32.35,
+        "p99Ms": 35.8,
+        "maxMs": 35.8
+      },
+      "ack": {
+        "count": 9,
+        "minMs": 12.09,
+        "avgMs": 15.75,
+        "p50Ms": 15.16,
+        "p95Ms": 20.93,
+        "p99Ms": 20.93,
+        "maxMs": 20.93
+      },
+      "reconnect": {
+        "count": 6,
+        "minMs": 47.52,
+        "avgMs": 51.23,
+        "p50Ms": 51.91,
+        "p95Ms": 55.09,
+        "p99Ms": 55.09,
+        "maxMs": 55.09
+      }
+    },
+    "serverResources": {
+      "rssBytes": 235503616,
+      "heapUsedBytes": 66766248,
+      "cpuUsage": {
+        "user": 5765000,
+        "system": 2296000
+      }
+    },
+    "redisLatencyMs": null
+  },
+  "loadScale": null,
+  "untestedScaleNotes": [
+    "3 rooms x 500 clients over 30s was not executed in this quick run (pass --with-scale or run `pnpm test:pulse:load:500x3`).",
+    "Integrated Phase 4.1-4.4 server deployment was not targeted in this run; results reflect the scripted Socket.IO server."
+  ]
+}
