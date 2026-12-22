@@ -242,6 +242,22 @@ export function pulseErrorMessage(error: PulseAppError): string {
       return "You don't have a host assignment for this quiz.";
     case "PULSE_QUIZ_NOT_FOUND":
       return "This quiz could not be found.";
+    case "PULSE_INVALID_MESSAGE":
+      return "That request could not be processed. Please refresh and try again.";
+    case "PULSE_IDEMPOTENCY_CONFLICT":
+      return "This action key was already used with different data.";
+    case "PULSE_COMMAND_IN_PROGRESS":
+      return "This action is still being processed. Please wait and retry.";
+    case "PULSE_COMMAND_UNCERTAIN":
+      return "Could not confirm whether this action completed. Refresh before retrying.";
+    case "PULSE_REALTIME_UNAVAILABLE":
+      return "Live quiz service is temporarily unavailable. Please try again.";
+    case "PULSE_SNAPSHOT_REQUIRED":
+      return "Your view is out of date. Syncing latest state.";
+    case "PULSE_VERSION_CONFLICT":
+      return "The quiz state changed. Please refresh and try again.";
+    case "PULSE_RATE_LIMITED":
+      return "Too many requests. Please wait a moment and try again.";
     case "CONFLICT":
       return error.message;
     case "VALIDATION_ERROR": {

@@ -647,6 +647,7 @@ describe("Pulse participant management & access control", () => {
       validator: { type: { $eq: "reject-all" } },
       validationLevel: "strict",
     });
+    const auditCreate = vi.spyOn(PulseAuditEvent, "create");
     try {
       const response = await hostAction(
         request(
@@ -662,6 +663,7 @@ describe("Pulse participant management & access control", () => {
         },
       );
       expect(response.status).toBe(500);
+      expect(auditCreate).toHaveBeenCalledTimes(1);
       expect(
         (await PulseParticipant.findById(alice.doc._id).lean())?.state,
       ).toMatchObject({ registration: "registered", removed: false });
