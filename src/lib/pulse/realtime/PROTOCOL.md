@@ -147,11 +147,53 @@ public event arrives at v13:
   - [projector.ts](./projector.ts): explicit allowlist snapshot/event projectors (`projectSnapshot`, `projectEvent`, `isEventVisibleToViewer`) excluding private registration fields, other users' emails, anonymous authorship, unrevealed answers, and personal state across viewers.
   - [auth.ts](./auth.ts): verified identity (`createDefaultIdentityResolver`), quiz-bound HMAC guest recovery tokens (`createGuestRecoveryToken`, `verifyGuestRecoveryToken`), and membership resolver (`createProductionMembershipResolver`).
   - [socketServer.ts](./socketServer.ts): singleton Socket.IO attachment (`attachPulseSocketServer`), connection/join/leave/disconnect/command/snapshot handlers, multi-tab access refresh & revocation (`refreshUserAccess`, `revokeUserAccess`), and Phase 4.4 lifecycle hooks (`onConnect`, `onJoin`, `onLeave`, `onDisconnect`, `onAccessRevoked`).
-- **Phase 4.3 (State Mutation):** supply `execute` (mutating quiz state and
-  returning `{ version, result, event }`) and `reconcile` (detecting whether a
-  mutation for `(quizId, actor, command, idempotencyKey)` already committed).
-  Only set `event` on `reconcile` if guaranteed not yet broadcast. Pass viewer
-  and source state into `projectSnapshot`/`projectEvent` or `deliverEvent`
-  without reimplementing permissions.
+- **Phase 4.3 (Versioned delivery):** use the Socket.IO handle's
+  `liveState` service. It uses the 4.2 projectors and publishes in commit
+  order. Do not also supply a `broadcast` callback for these mutations.
 - **Phase 4.4 (Presence & Connection Lifecycle):** attach to
   `PulseConnectionLifecycleHooks` on `attachPulseSocketServer`.
+
+## Phase 4.3 server integration
+
+Initialize from an authorized, server-side source when opening a live session.
+`await server.liveState.initialize(quizId, { status: "lobby" })` creates version
+zero only if absent. Pass the existing version as the third argument when
+restoring a checkpoint. A missing state never silently creates a new quiz.
+The default loader reads Redis. Keep the optional `loadQuizState` override for
+fixtures or a loader backed by the same versioned state.
+
+For example, wire these options into 4.1's `createPulseCommandHandler` for a
+**test-only** counter with the existing payload schema and authorization:
+
+```ts
+execute: (ctx) => server.liveState.commit(ctx, (state) => {
+  const delta = ctx.payload.delta;
+  const value = (state.counter ?? 0) + delta;
+  return {
+    patch: { counter: value },
+    event: { type: "counter.incremented", audience: "base", payload: { value, delta } },
+    result: { value, delta },
+  };
+}),
+reconcile: server.liveState.reconcile,
+```
+
+Reducers are synchronous and must have no side effects. Return null to reject
+a stale transition. Each successful reducer supplies a shallow patch and one
+event for the same change. The Redis hash `pulse:{quizId}:state` stores
+`version` and `source` (server-only JSON). Read both via HMGET. All live
+writers must use this path. The Lua compare-and-swap verifies the version and
+writes a scoped receipt with the default 4.1 retention (one hour). The state
+key belongs to the quiz lifecycle and must be removed during session cleanup.
+Use distinct quiz IDs for different sessions.
+
+One process owns delivery. The per-quiz queue includes publication. A socket
+tracks both the last global version observed and the last version delivered
+to its viewer. At join or resync it buffers up to 256 events during the read,
+discards those covered by the snapshot, and projects the rest in order.
+An overflow, missing version or uncertain commit triggers `snapshot.required`.
+Send `pulse.snapshot.request` after joining to recover. Reconnects obtain
+a new snapshot. There is no cross-process fan-out or persistent replay log.
+
+Run the integration tests against a local disposable Redis database with
+`pnpm exec vitest run pulse-realtime src/lib/pulse/realtime`.
