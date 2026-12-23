@@ -18,47 +18,6 @@ export function setOpsLogReporter(reporter?: OpsLogReporter): void {
   opsLogReporter = reporter;
 }
 
-const OPS_ATTRIBUTE_KEYS = [
-  "attempt",
-  "component",
-  "dependency",
-  "exitCode",
-  "jobName",
-  "operation",
-  "outcome",
-  "queueName",
-  "retryable",
-  "signal",
-] as const;
-
-export function opsDetailsFromReport(report: OpsLogReport) {
-  const metadata =
-    report.metadata && typeof report.metadata === "object"
-      ? (report.metadata as Record<string, unknown>)
-      : undefined;
-  const attributes: Record<string, string | number | boolean> = {};
-
-  for (const key of OPS_ATTRIBUTE_KEYS) {
-    const value = metadata?.[key];
-    if (
-      typeof value === "string" ||
-      typeof value === "boolean" ||
-      (typeof value === "number" && Number.isFinite(value))
-    ) {
-      attributes[key] = value;
-    }
-  }
-  if (attributes.operation === undefined) {
-    const action = metadata?.action;
-    if (typeof action === "string") attributes.operation = action;
-  }
-
-  return {
-    ...(report.error !== undefined ? { error: report.error } : {}),
-    ...(Object.keys(attributes).length ? { attributes } : {}),
-  };
-}
-
 const REDACTED = "[REDACTED]";
 const SENSITIVE_KEY =
   /authorization|cookie|token|secret|password|credential|submission|source.?code|request.?body|profile|email/i;

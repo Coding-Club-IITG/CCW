@@ -5,7 +5,7 @@ const sdk = vi.hoisted(() => ({
   getSubmissionsSince: vi.fn(),
 }));
 
-vi.mock("@ronits2407/cp-api", () => ({ cp: { codeforces: sdk } }));
+vi.mock("@/lib/platforms/client", () => ({ cp: { codeforces: sdk } }));
 vi.mock("@/lib/telemetry/logger", () => ({
   logger: { debug: vi.fn() },
 }));

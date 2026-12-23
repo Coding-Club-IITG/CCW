@@ -16,6 +16,10 @@ import { fetchUserSubmissions } from "@/lib/potd/recompute";
 import { findEarliestAcceptedSolveTime } from "@/lib/potd/submit";
 import { formatDateInput } from "@/lib/shared/dates";
 import { isAtCoderAPIReachable } from "@/lib/platforms/atcoder";
+import {
+  PlatformQuotaUnavailable,
+  RateLimitError,
+} from "@/lib/platforms/client";
 import { isCodeforcesAPIReachable } from "@/lib/platforms/codeforces";
 import { logger } from "@/lib/telemetry/logger";
 import { getVerifiedPlatformHandle } from "@/lib/users/platformIdentity";
@@ -227,7 +231,10 @@ async function checkPlatformHealth(platform: Platform): Promise<boolean> {
         : await isAtCoderAPIReachable();
     if (reachable) return true;
     logger.warn(
-      `[potd-finalize] ${platform} API unreachable (attempt ${attempt}/${HEALTH_CHECK_RETRIES})`,
+      reachable === null
+        ? "POTD platform health probe skipped by the quota check"
+        : "POTD platform API unreachable",
+      { platform, attempt },
     );
     if (attempt < HEALTH_CHECK_RETRIES) await sleep(HEALTH_CHECK_DELAY_MS);
   }
@@ -237,7 +244,7 @@ async function checkPlatformHealth(platform: Platform): Promise<boolean> {
 /**
  * Poll the platform for every still-pending submission of a challenge
  */
-async function pollChallenge(challenge: any): Promise<void> {
+async function pollChallenge(challenge: any): Promise<boolean> {
   const platform = platformOfChallenge(challenge);
   const problem = challenge.problem as any;
 
@@ -246,7 +253,7 @@ async function pollChallenge(challenge: any): Promise<void> {
     status: "Pending",
   }).populate("userId", "codeforcesId atcoderId");
 
-  if (pendingSubs.length === 0) return;
+  if (pendingSubs.length === 0) return true;
   logger.info(
     `[potd-finalize] Polling ${pendingSubs.length} pending submissions for challenge ${challenge._id} (${challenge.difficulty}, ${platform})`,
   );
@@ -279,6 +286,19 @@ async function pollChallenge(challenge: any): Promise<void> {
         );
       }
     } catch (err) {
+      if (
+        err instanceof RateLimitError ||
+        err instanceof PlatformQuotaUnavailable
+      ) {
+        logger.warn(
+          "Deferring POTD scoring until the platform quota is available",
+          {
+            operation: "poll_user_submissions",
+            platform,
+          },
+        );
+        return false;
+      }
       logger.warn("POTD platform polling failed", {
         operation: "poll_user_submissions",
         platform,
@@ -286,6 +306,7 @@ async function pollChallenge(challenge: any): Promise<void> {
       });
     }
   }
+  return true;
 }
 
 /**
@@ -313,16 +334,18 @@ export async function finalize(now: Date = new Date()): Promise<void> {
     platformHealth.set(platform, await checkPlatformHealth(platform));
   }
   if (![...platformHealth.values()].some(Boolean)) {
-    logger.error(
-      "[potd-finalize] All needed platform APIs unreachable. Aborting run; will retry next run.",
+    logger.warn(
+      "POTD finalization deferred until platform health is confirmed",
     );
     return;
   }
 
-  // Poll pending solves
+  // Never finalize a day with incomplete polling due to quota contention
+  const deferredDays = new Set<number>();
   for (const challenge of eligible) {
     if (!platformHealth.get(platformOfChallenge(challenge))) continue;
-    await pollChallenge(challenge);
+    if (!(await pollChallenge(challenge)))
+      deferredDays.add(challenge.windowStart.getTime());
   }
 
   const byDay = new Map<number, any[]>();
@@ -337,9 +360,9 @@ export async function finalize(now: Date = new Date()): Promise<void> {
     const allHealthy = chs.every((c) =>
       platformHealth.get(platformOfChallenge(c)),
     );
-    if (!allHealthy) {
+    if (!allHealthy || deferredDays.has(dayKey)) {
       logger.info(
-        `[potd-finalize] Deferring day ${new Date(dayKey).toISOString()} - a platform was down.`,
+        `[potd-finalize] Deferring day ${new Date(dayKey).toISOString()} until all platform checks complete.`,
       );
       continue;
     }

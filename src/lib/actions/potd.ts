@@ -73,10 +73,8 @@ import { DIFFICULTY_ORDER } from "@/lib/constants";
 import type { Platform } from "@/lib/constants";
 import { syncUserChallenge } from "@/lib/potd/finalize";
 import { getUserSubmissions } from "@/lib/platforms/atcoder";
-import {
-  acquireDistributedCodeforcesSlot,
-  getUserSubmissionsSince,
-} from "@/lib/platforms/codeforces";
+import { RateLimitError } from "@/lib/platforms/client";
+import { getUserSubmissionsSince } from "@/lib/platforms/codeforces";
 
 type WithId<T> = T & { _id: mongoose.Types.ObjectId };
 type PopulatedChallenge = Omit<WithId<POTDDailyChallengeRecord>, "problem"> & {
@@ -414,13 +412,6 @@ async function syncMySubmissionAction(challengeId: string) {
     let platformSubs: unknown[] = [];
 
     if (platform === "codeforces") {
-      const cfApiLocked = await acquireDistributedCodeforcesSlot();
-      if (!cfApiLocked) {
-        await releaseUserRateLimit("potd-sync", userId);
-        await redis.del(advisoryKey);
-        return appError("INTERNAL_ERROR", "An unexpected error occurred.");
-      }
-
       try {
         platformSubs = await getUserSubmissionsSince(
           handle,
@@ -429,6 +420,11 @@ async function syncMySubmissionAction(challengeId: string) {
         );
       } catch (err) {
         await releaseUserRateLimit("potd-sync", userId);
+        if (err instanceof RateLimitError)
+          return appError(
+            "RATE_LIMITED",
+            "Codeforces is busy. Try again shortly.",
+          );
         logger.warn("[syncMySubmission] CF API error", { err });
         return appError(
           "EXTERNAL_DEPENDENCY_FAILURE",
@@ -444,6 +440,11 @@ async function syncMySubmissionAction(challengeId: string) {
         platformSubs = await getUserSubmissions(handle, windowStartEpoch);
       } catch (err) {
         await releaseUserRateLimit("potd-sync", userId);
+        if (err instanceof RateLimitError)
+          return appError(
+            "RATE_LIMITED",
+            "AtCoder is busy. Try again shortly.",
+          );
         logger.warn("[syncMySubmission] AtCoder API error", { err });
         return appError(
           "EXTERNAL_DEPENDENCY_FAILURE",

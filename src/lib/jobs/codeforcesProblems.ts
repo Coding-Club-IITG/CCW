@@ -1,6 +1,6 @@
 import { logger } from "@/lib/telemetry/logger";
 import { connectMongoDB } from "@/lib/db/mongodb";
-import { cp } from "@/lib/platforms/codeforces";
+import { cp } from "@/lib/platforms/client";
 
 import ContestQuestion from "@/models/ContestQuestion";
 
@@ -33,7 +33,7 @@ export async function syncCodeforcesProblems() {
       );
     }
 
-    // Fetch problems using the @ronits2407/cp-api SDK
+    // Fetch problems using the @coding-club-iitg/cp-api SDK
     const problems = await cp.codeforces.getProblems();
 
     if (!problems || !Array.isArray(problems)) {

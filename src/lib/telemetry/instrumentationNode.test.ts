@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { logger, setOpsLogReporter } from "@/lib/telemetry/logger";
-import { installOpsLoggerSink } from "@/lib/telemetry/instrumentationNode";
+import { installOpsLoggerSink } from "@/lib/telemetry/opsSink";
 
 afterEach(() => {
   setOpsLogReporter(undefined);

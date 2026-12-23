@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { cp } from "@ronits2407/cp-api";
 import { headers } from "next/headers";
 
 import { jsonError, jsonOk, jsonResult } from "@/lib/api/result.server";
@@ -8,7 +7,7 @@ import { auth } from "@/lib/auth/server";
 import { connectMongoDB } from "@/lib/db/mongodb";
 import { consumeUserRateLimit } from "@/lib/users/rateLimit";
 import { getUserAffiliation } from "@/lib/platforms/atcoder";
-import { acquireDistributedCodeforcesSlot } from "@/lib/platforms/codeforces";
+import { cp, RateLimitError } from "@/lib/platforms/client";
 import { errorToLogMetadata, logger } from "@/lib/telemetry/logger";
 
 import User from "@/models/User";
@@ -79,14 +78,6 @@ async function verifyCF(cpUserDoc: any, userId: string) {
     );
   }
 
-  const cfLocked = await acquireDistributedCodeforcesSlot();
-  if (!cfLocked) {
-    return jsonError(
-      "RATE_LIMITED",
-      "Codeforces is busy, please try again in a few seconds.",
-    );
-  }
-
   let userInfo;
   try {
     const users = await cp.codeforces.getUser(handle);
@@ -95,6 +86,12 @@ async function verifyCF(cpUserDoc: any, userId: string) {
     }
     userInfo = users[0];
   } catch (err: any) {
+    if (err instanceof RateLimitError) {
+      return jsonError(
+        "RATE_LIMITED",
+        "Codeforces is busy, please try again in a few seconds.",
+      );
+    }
     if (err.message && err.message.toLowerCase().includes("not found")) {
       return jsonError("NOT_FOUND", "Handle not found on Codeforces.");
     }

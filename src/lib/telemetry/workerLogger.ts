@@ -1,10 +1,10 @@
-import { createOpsLogger } from "@coding-club-iitg/ops-logger";
+import {
+  createOpsLogger,
+  LOG_EVENT_LEVELS,
+} from "@coding-club-iitg/ops-logger";
 
 import { sharedServerEnv } from "@/lib/env/shared";
-import {
-  opsDetailsFromReport,
-  setOpsLogReporter,
-} from "@/lib/telemetry/logger";
+import { installOpsLoggerSink } from "@/lib/telemetry/opsSink";
 
 export const workerOpsLogger = createOpsLogger({
   project: "ccw",
@@ -12,9 +12,7 @@ export const workerOpsLogger = createOpsLogger({
   ingestionUrl: sharedServerEnv.OPS_LOG_INGEST_URL,
   secret: sharedServerEnv.OPS_LOG_INGEST_SECRET,
   enabled: sharedServerEnv.OPS_LOGGING_ENABLED,
-  exportLevels: ["debug", "info", "warn", "error", "fatal"],
+  exportLevels: LOG_EVENT_LEVELS,
 });
 
-setOpsLogReporter((report) => {
-  workerOpsLogger[report.level](report.message, opsDetailsFromReport(report));
-});
+installOpsLoggerSink(workerOpsLogger);

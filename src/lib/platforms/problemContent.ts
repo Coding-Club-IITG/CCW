@@ -1,4 +1,4 @@
-import { cp } from "@ronits2407/cp-api";
+import { cp } from "@/lib/platforms/client";
 import { renderProblemMath, decodeMathEntities } from "@/lib/math";
 import type { Platform } from "@/lib/constants";
 import { getIntegrationEnv } from "@/lib/env/integrations";

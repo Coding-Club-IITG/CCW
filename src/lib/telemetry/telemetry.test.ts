@@ -6,16 +6,18 @@ const TRACE_ID = "0123456789abcdef0123456789abcdef";
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
-function createTestLogger() {
+function createTestLogger(environment = "production") {
+  vi.stubEnv("NODE_ENV", environment);
   return createNextOpsLogger({
     project: "ccw",
     service: "ccw-web",
     ingestionUrl: "https://ops.example.test/api/ingest/logs",
     secret: "test-ingestion-secret-at-least-32-chars",
     enabled: true,
-    exportLevels: ["debug", "info", "warn", "error", "fatal"],
+    httpExportLevels: ["debug", "info", "warn", "error", "fatal"],
     console: {
       debug: vi.fn(),
       info: vi.fn(),
@@ -34,6 +36,22 @@ function requestSpan(attributes: Record<string, unknown>) {
 }
 
 describe("shared Next.js request telemetry", () => {
+  it("keeps API request events local in development", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { logger, spanProcessor } = createTestLogger("development");
+    spanProcessor.onEnd(
+      requestSpan({
+        "next.span_type": "BaseServer.handleRequest",
+        "next.route": "/api/projects/[id]",
+        "http.method": "GET",
+        "http.status_code": 200,
+      }) as never,
+    );
+    await logger.flush();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("exports one safe event for a completed API request span", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ status: 202 });
     vi.stubGlobal("fetch", fetchMock);
@@ -83,6 +101,7 @@ describe("shared Next.js request telemetry", () => {
 
     for (const attributes of [
       { ...base, "next.route": "/projects/[id]" },
+      { ...base, "next.route": "/apiary" },
       { ...base, "next.span_type": "AppRouteRouteHandlers.run" },
       { ...base, "http.status_code": undefined },
       { ...base, "next.route": "/api/projects/secret%20slug" },

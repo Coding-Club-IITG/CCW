@@ -1,10 +1,9 @@
 /**
  * Contest fetching service
- * Wrapped by @ronits2407/cp-api
+ * Wrapped by @coding-club-iitg/cp-api
  */
 
-import { cp } from "@ronits2407/cp-api";
-
+import { cp } from "@/lib/platforms/client";
 import { logger } from "@/lib/telemetry/logger";
 import type { ContestPlatform } from "@/lib/constants";
 

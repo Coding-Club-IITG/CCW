@@ -9,6 +9,7 @@ import path from "path";
 import fs from "fs";
 
 import { cliEnv } from "@/lib/env/cli";
+import { disconnectRedis } from "@/lib/db/redis";
 
 import User from "@/models/User";
 import CPUser from "@/models/CPUser";
@@ -37,6 +38,7 @@ export async function connect(): Promise<void> {
 }
 
 export async function disconnect(): Promise<void> {
+  disconnectRedis();
   await mongoose.disconnect();
 }
 

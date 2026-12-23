@@ -55,7 +55,7 @@ vi.mock("next/cache", () => ({
 vi.mock("@/lib/db/redis", () => ({
   getRedis: vi.fn(async () => redis),
 }));
-vi.mock("@ronits2407/cp-api", () => ({
+vi.mock("@/lib/platforms/client", () => ({
   cp: { codeforces: { getProblems: mocks.getProblems } },
 }));
 vi.mock("@/lib/platforms/atcoder", () => ({

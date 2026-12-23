@@ -1,21 +1,21 @@
 /**
  * Codeforces utilities
- * Wrapping @ronits2407/cp-api SDK
+ * Wrapping @coding-club-iitg/cp-api SDK
  */
 
-import { cp, type CFSubmission } from "@ronits2407/cp-api";
+import type { CFSubmission } from "@coding-club-iitg/cp-api";
 
 import { getRedis } from "@/lib/db/redis";
+import { cp } from "@/lib/platforms/client";
 import { errorToLogMetadata, logger } from "@/lib/telemetry/logger";
 import { sharedServerEnv } from "@/lib/env/shared";
 
-const DISTRIBUTED_CODEFORCES_SLOT_KEY = "ccw:platform:codeforces:request-slot";
-const DISTRIBUTED_CODEFORCES_SLOT_SECONDS = 2;
-
-export { cp };
-
 // Re-export types from SDK
-export type { CFSubmission, CFUserInfo, CFProblem } from "@ronits2407/cp-api";
+export type {
+  CFSubmission,
+  CFUserInfo,
+  CFProblem,
+} from "@coding-club-iitg/cp-api";
 
 /**
  * Fetch user info for one or more handles
@@ -121,18 +121,6 @@ export async function getUserSubmissionsSince(
 }
 
 /**
- * Coordinate interactive Codeforces requests across CCW processes
- */
-export async function acquireDistributedCodeforcesSlot(): Promise<boolean> {
-  const redis = await getRedis();
-  const acquired = await redis.set(DISTRIBUTED_CODEFORCES_SLOT_KEY, "1", {
-    NX: true,
-    EX: DISTRIBUTED_CODEFORCES_SLOT_SECONDS,
-  });
-  return Boolean(acquired);
-}
-
-/**
  * Fetch all problems from the problemset
  */
 export async function getProblems() {
@@ -165,11 +153,7 @@ export function getCFRankFromRating(rating: number): string {
 /**
  * Check if Codeforces API is reachable
  */
-export async function isCodeforcesAPIReachable(): Promise<boolean> {
-  try {
-    const healths = await cp.health.check("CODEFORCES");
-    return healths[0]?.reachable ?? false;
-  } catch {
-    return false;
-  }
+export async function isCodeforcesAPIReachable(): Promise<boolean | null> {
+  const [health] = await cp.health.check("CODEFORCES");
+  return health?.skipped ? null : (health?.reachable ?? false);
 }

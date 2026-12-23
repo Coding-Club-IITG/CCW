@@ -10,6 +10,10 @@ import {
 } from "vitest";
 
 import { computeWindowTimes } from "@/lib/potd/schedule";
+import {
+  PlatformQuotaUnavailable,
+  RateLimitError,
+} from "@/lib/platforms/client";
 
 import CPUser from "@/models/CPUser";
 import DailyChallenge from "@/models/POTDDailyChallenge";
@@ -26,6 +30,7 @@ import {
 const health = vi.hoisted(() => ({
   codeforces: vi.fn(),
   atcoder: vi.fn(),
+  submissions: vi.fn(async () => []),
 }));
 
 vi.mock("@/lib/platforms/codeforces", () => ({
@@ -35,7 +40,7 @@ vi.mock("@/lib/platforms/atcoder", () => ({
   isAtCoderAPIReachable: health.atcoder,
 }));
 vi.mock("@/lib/potd/recompute", () => ({
-  fetchUserSubmissions: vi.fn(async () => []),
+  fetchUserSubmissions: health.submissions,
 }));
 
 describe("POTD finalization job", () => {
@@ -61,6 +66,34 @@ describe("POTD finalization job", () => {
 
     expect(health.codeforces).not.toHaveBeenCalled();
     expect(health.atcoder).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new RateLimitError("busy"),
+    new PlatformQuotaUnavailable(new Error("offline")),
+  ])("defers a day when polling is blocked by %s", async (error) => {
+    const { finalize } = await import("@/lib/potd/finalize");
+    const user = await User.create({
+      name: "POTD Member",
+      codeforcesId: "sample",
+    });
+    await CPUser.create({
+      userId: user._id,
+      cfHandle: "sample",
+      cfVerified: true,
+    });
+    const challenge = await endedChallenge("codeforces", "Easy", user._id);
+    await POTDSubmission.create({
+      userId: user._id,
+      challengeId: challenge._id,
+      status: "Pending",
+    });
+    health.submissions.mockRejectedValueOnce(error);
+
+    await finalize(new Date("2026-07-30T21:00:00.000Z"));
+    expect(health.submissions).toHaveBeenCalledOnce();
+    expect(await DailyChallenge.countDocuments({ finalizedAt: null })).toBe(1);
+    expect(await POTDSubmission.countDocuments({ status: "Pending" })).toBe(1);
   });
 
   it("finalizes a healthy day and recomputes every participating member", async () => {

@@ -1,17 +1,17 @@
 /**
  * AtCoder utilities
- * Wrapping @ronits2407/cp-api
+ * Wrapping @coding-club-iitg/cp-api
  */
 
-import {
-  cp,
-  type ACProblem as SDKACProblem,
-  type ACProblemModel,
-  type ACSubmission,
-  type ACUserInfo,
-} from "@ronits2407/cp-api";
+import type {
+  ACProblem as SDKACProblem,
+  ACProblemModel,
+  ACSubmission,
+  ACUserInfo,
+} from "@coding-club-iitg/cp-api";
 
 import { cachedFetch } from "@/lib/cache/redis";
+import { cp } from "@/lib/platforms/client";
 import { errorToLogMetadata, logger } from "@/lib/telemetry/logger";
 
 const ATCODER_METADATA_TTL_SECONDS = 86_400;
@@ -87,7 +87,7 @@ export async function getUserAffiliation(
   return cp.atcoder.getUserAffiliation(handle);
 }
 
-export async function isAtCoderAPIReachable(): Promise<boolean> {
+export async function isAtCoderAPIReachable(): Promise<boolean | null> {
   const [health] = await cp.health.check("ATCODER");
-  return health?.reachable ?? false;
+  return health?.skipped ? null : (health?.reachable ?? false);
 }

@@ -1,3 +1,4 @@
+import { LOG_EVENT_LEVELS } from "@coding-club-iitg/ops-logger";
 import {
   createNextOpsLogger,
   type NextOpsLogger,
@@ -5,12 +6,8 @@ import {
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
 import { sharedServerEnv } from "@/lib/env/shared";
-import {
-  opsDetailsFromReport,
-  setOpsLogReporter,
-} from "@/lib/telemetry/logger";
+import { installOpsLoggerSink } from "@/lib/telemetry/opsSink";
 
-const EXPORT_LEVELS = ["debug", "info", "warn", "error", "fatal"] as const;
 type TelemetryGlobal = typeof globalThis & {
   __ccwOpsTelemetry?: NextOpsLogger & { provider?: NodeTracerProvider };
 };
@@ -18,12 +15,6 @@ type TelemetryGlobal = typeof globalThis & {
 export function getOpsLogger(): NextOpsLogger["logger"] {
   registerOpsRequestTelemetry();
   return (globalThis as TelemetryGlobal).__ccwOpsTelemetry!.logger;
-}
-
-export function installOpsLoggerSink(logger: NextOpsLogger["logger"]): void {
-  setOpsLogReporter((report) => {
-    logger[report.level](report.message, opsDetailsFromReport(report));
-  });
 }
 
 /** Register once per process, including across Next.js development reloads */
@@ -40,7 +31,7 @@ export function registerOpsRequestTelemetry(): void {
     ingestionUrl: sharedServerEnv.OPS_LOG_INGEST_URL,
     secret: sharedServerEnv.OPS_LOG_INGEST_SECRET,
     enabled: sharedServerEnv.OPS_LOGGING_ENABLED,
-    exportLevels: EXPORT_LEVELS,
+    httpExportLevels: LOG_EVENT_LEVELS,
   });
   installOpsLoggerSink(ops.logger);
   if (sharedServerEnv.OPS_LOGGING_ENABLED) {

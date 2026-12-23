@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  redisSet: vi.fn(),
   healthCheck: vi.fn(),
   atcoder: {
     getContestProblems: vi.fn(),
@@ -17,16 +16,12 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@ronits2407/cp-api", () => ({
+vi.mock("@/lib/platforms/client", () => ({
   cp: {
     atcoder: mocks.atcoder,
     codeforces: mocks.codeforces,
     health: { check: mocks.healthCheck },
   },
-}));
-
-vi.mock("@/lib/db/redis", () => ({
-  getRedis: vi.fn(async () => ({ set: mocks.redisSet })),
 }));
 
 vi.mock("@/lib/cache/redis", () => ({
@@ -48,7 +43,7 @@ import {
   isAtCoderAPIReachable,
 } from "@/lib/platforms/atcoder";
 import {
-  acquireDistributedCodeforcesSlot,
+  isCodeforcesAPIReachable,
   getUserSubmissionsSince,
 } from "@/lib/platforms/codeforces";
 
@@ -99,15 +94,14 @@ describe("platform adapters", () => {
     expect(mocks.healthCheck).toHaveBeenCalledWith("ATCODER");
   });
 
-  it("uses one shared Redis request slot for interactive Codeforces calls", async () => {
-    mocks.redisSet.mockResolvedValue("OK");
-    await expect(acquireDistributedCodeforcesSlot()).resolves.toBe(true);
-    expect(mocks.redisSet).toHaveBeenCalledWith(
-      "ccw:platform:codeforces:request-slot",
-      "1",
-      { NX: true, EX: 2 },
-    );
-  });
+  it.each(["rate-limited", "limiter-error"])(
+    "leaves reachability unknown when a probe is skipped (%s)",
+    async (skipped) => {
+      mocks.healthCheck.mockResolvedValue([{ reachable: false, skipped }]);
+      await expect(isAtCoderAPIReachable()).resolves.toBeNull();
+      await expect(isCodeforcesAPIReachable()).resolves.toBeNull();
+    },
+  );
 
   it("delegates Codeforces pagination and timing to CP-API", async () => {
     mocks.codeforces.getSubmissionsSince.mockResolvedValue([]);

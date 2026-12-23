@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   getAtCoderProblemContent: vi.fn(),
 }));
 
-vi.mock("@ronits2407/cp-api", () => ({
+vi.mock("@/lib/platforms/client", () => ({
   cp: {
     codeforces: { getProblemContent: mocks.getCodeforcesProblemContent },
     atcoder: { getProblemContent: mocks.getAtCoderProblemContent },

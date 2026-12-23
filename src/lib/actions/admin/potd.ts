@@ -1,6 +1,5 @@
 "use server";
 
-import { cp } from "@ronits2407/cp-api";
 import mongoose from "mongoose";
 import type { ClientSession } from "mongoose";
 import { revalidatePath } from "next/cache";
@@ -15,6 +14,7 @@ import { auth } from "@/lib/auth/server";
 import type { Platform } from "@/lib/constants";
 import { connectMongoDB } from "@/lib/db/mongodb";
 import { getProblemById } from "@/lib/platforms/atcoder";
+import { cp } from "@/lib/platforms/client";
 import {
   fetchProblemContentForScheduling,
   type ProblemContentSnapshot,

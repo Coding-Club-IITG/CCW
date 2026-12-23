@@ -1,6 +1,6 @@
 import { logger } from "@/lib/telemetry/logger";
 import { connectMongoDB } from "@/lib/db/mongodb";
-import { cp } from "@/lib/platforms/codeforces";
+import { cp } from "@/lib/platforms/client";
 
 import CPUser from "@/models/CPUser";
 

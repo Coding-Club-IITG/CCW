@@ -110,7 +110,8 @@ fields?, requestId? } }`. HTTP routes derive their status from the stable
   `src/lib/files/storage.ts` owns writes, metadata, streamed/range reads, deletes,
   and paginated listing.
 - Redis supports runtime coordination, caching, and queued contest work,
-  including best-effort Web Push delivery through BullMQ.
+  including best-effort Web Push delivery through BullMQ. Better Auth uses
+  atomic Redis counters for its production rate limits across all web instances.
 - The standalone worker runs scheduled synchronization, reminder, cleanup, and
   contest-processing jobs.
 - Schedules and calendar-day filters use IST. Persisted instants and API timestamps use UTC.
@@ -146,10 +147,12 @@ fields?, requestId? } }`. HTTP routes derive their status from the stable
   `?kicker=`, `?title=` and `?meta=`.
 - Platform integrations currently include Codeforces and AtCoder, with contest
   aggregation also covering other competitive-programming platforms.
-- `@ronits2407/cp-api` owns CP Platform HTTP requests, retries,
-  process-local rate limiting, parsing, and its in-memory L1 cache.
-  CCW keeps Redis-backed user/cron locks, interactive Codeforces
-  request coordination, and shared L2 metadata caches.
+- Import the configured `@coding-club-iitg/cp-api` client from `@/lib/platforms/client`.
+  The SDK handles HTTP, retries, parsing, and process-local L1 caching.
+  Each HTTP attempt uses a per-platform Redis token bucket shared by
+  web processes, the worker, and CLI tools. Redis errors stop dispatch.
+  CCW also owns the user/cron locks and shared L2 metadata caches.
+  The separate Jina Reader fetcher uses its own transport.
 
 ## Authentication and Access
 

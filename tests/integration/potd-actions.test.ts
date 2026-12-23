@@ -10,6 +10,7 @@ import {
 } from "vitest";
 
 import { computeWindowTimes } from "@/lib/potd/schedule";
+import { RateLimitError } from "@/lib/platforms/client";
 
 import CPUser from "@/models/CPUser";
 import DailyChallenge from "@/models/POTDDailyChallenge";
@@ -27,7 +28,6 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   revalidatePath: vi.fn(),
   syncUserChallenge: vi.fn(),
-  acquireDistributedCodeforcesSlot: vi.fn(),
   getUserSubmissionsSince: vi.fn(),
   getUserSubmissions: vi.fn(),
 }));
@@ -80,7 +80,6 @@ vi.mock("@/lib/potd/finalize", () => ({
   syncUserChallenge: mocks.syncUserChallenge,
 }));
 vi.mock("@/lib/platforms/codeforces", () => ({
-  acquireDistributedCodeforcesSlot: mocks.acquireDistributedCodeforcesSlot,
   getUserSubmissionsSince: mocks.getUserSubmissionsSince,
 }));
 vi.mock("@/lib/platforms/atcoder", () => ({
@@ -103,7 +102,6 @@ describe("POTD member actions", () => {
       status: "Accepted",
       pointsAwarded: 100,
     });
-    mocks.acquireDistributedCodeforcesSlot.mockResolvedValue(true);
     mocks.getUserSubmissionsSince.mockResolvedValue([]);
     mocks.getUserSubmissions.mockResolvedValue([]);
   });
@@ -324,6 +322,22 @@ describe("POTD member actions", () => {
     expect(
       redisValues.has(`potd:sync:lock:${userId}:${challenge._id.toString()}`),
     ).toBe(false);
+  });
+
+  it("releases both locks when the SDK cannot acquire platform quota", async () => {
+    const { syncMySubmission } = await import("@/lib/actions/potd");
+    const challenge = await verifiedChallenge(userId);
+    mocks.getUserSubmissionsSince.mockRejectedValueOnce(
+      new RateLimitError("quota exhausted", 100, 2000),
+    );
+    await expect(
+      syncMySubmission(challenge._id.toString()),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "RATE_LIMITED" },
+    });
+    expect(redisValues.size).toBe(0);
+    expect(mocks.syncUserChallenge).not.toHaveBeenCalled();
   });
 
   it("returns a safe platform error and releases the advisory lock", async () => {

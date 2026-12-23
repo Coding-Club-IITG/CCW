@@ -218,6 +218,7 @@ async function run() {
 
   process.on("SIGTERM", () => void graceful("SIGTERM"));
   process.on("SIGINT", () => void graceful("SIGINT"));
+  process.send?.("ready");
 }
 
 run().catch((err) => {

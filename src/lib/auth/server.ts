@@ -20,6 +20,7 @@ import {
   microsoftOptions,
 } from "@/lib/auth/institute";
 import { loginSwitchPlugin } from "@/lib/auth/loginSwitchPlugin";
+import { authRateLimitStorage } from "@/lib/auth/rateLimit";
 import { getMongoClient } from "@/lib/db/mongodb";
 import { CURRENT_TENURE } from "@/lib/constants";
 import { webEnv } from "@/lib/env/web";
@@ -80,6 +81,7 @@ const googleProvider = googleOptions ? google(googleOptions) : null;
 
 export const auth = betterAuth({
   plugins: [developmentAuth, authSecurityPlugin, loginSwitchPlugin],
+  rateLimit: { customStorage: authRateLimitStorage },
   databaseHooks: authDatabaseHooks,
   onAPIError: { errorURL: "/" },
   logger: { disabled: true },
