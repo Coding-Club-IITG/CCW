@@ -115,13 +115,15 @@ describe("Pulse 4.3 live state", () => {
     const redis = await getRedis();
     const scoped = redis.withAbortSignal(AbortSignal.timeout(2000));
     const wrap = vi.spyOn(redis, "withAbortSignal").mockReturnValue(scoped);
-    const fail = vi
-      .spyOn(scoped, "eval")
-      .mockRejectedValueOnce(new Error("Redis failed"));
+    const fail = vi.spyOn(scoped, "eval");
     try {
-      await expect(store.commit(op("d"), increment)).rejects.toThrow(
-        "Redis failed",
-      );
+      await expect(
+        store.commit(op("d"), (state) => {
+          // State and receipt reads now also use Lua. Fail the actual write.
+          fail.mockRejectedValueOnce(new Error("Redis failed"));
+          return increment(state);
+        }),
+      ).rejects.toThrow("Redis failed");
     } finally {
       fail.mockRestore();
       wrap.mockRestore();
