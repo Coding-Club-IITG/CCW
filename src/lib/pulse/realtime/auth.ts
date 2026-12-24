@@ -2,10 +2,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 import { isHead } from "@/lib/access/roles";
+import type { AuthSession } from "@/lib/auth";
 import { providerForEmail } from "@/lib/authPolicy";
 import { dbConnect } from "@/lib/mongodb";
 import { linkHostAssignmentsForUser } from "@/lib/pulse/hostAssignments";
-import { getPulseParticipantIdentity } from "@/lib/pulse/participantAuth";
+import { getPulseParticipantCookieIdentity } from "@/lib/pulse/participantAuth";
 import {
   pulseIdSchema,
   makePulseRealtimeError,
@@ -217,6 +218,11 @@ export interface PulseMembershipResolver {
   }): Promise<PulseMembershipResult>;
 }
 
+async function getDefaultSession(headers: Headers) {
+  const { auth } = await import("@/lib/auth");
+  return auth.api.getSession({ headers });
+}
+
 function toWebHeaders(
   raw: Record<string, string | string[] | undefined>,
 ): Headers {
@@ -238,6 +244,7 @@ function toWebHeaders(
 export function createDefaultIdentityResolver(options: {
   guestSecret: string;
   baseUrl?: string;
+  getSession?: (headers: Headers) => Promise<AuthSession | null>;
   nowMs?: () => number;
 }): PulseSocketIdentityResolver {
   const baseUrl = options.baseUrl ?? "http://127.0.0.1:3000";
@@ -271,8 +278,9 @@ export function createDefaultIdentityResolver(options: {
       }
 
       const webHeaders = toWebHeaders(headers);
-      const { auth: betterAuth } = await import("@/lib/auth");
-      const session = await betterAuth.api.getSession({ headers: webHeaders });
+      const session = await (options.getSession ?? getDefaultSession)(
+        webHeaders,
+      );
       if (session) {
         return {
           ok: true,
@@ -287,7 +295,7 @@ export function createDefaultIdentityResolver(options: {
         };
       }
 
-      const participant = await getPulseParticipantIdentity(
+      const participant = await getPulseParticipantCookieIdentity(
         new Request(baseUrl, { headers: webHeaders }),
       );
       if (participant) {
@@ -341,7 +349,7 @@ export function createProductionMembershipResolver(): PulseMembershipResolver {
           authProvider: identity.authProvider,
         });
         const quiz = await PulseQuiz.findById(quizId)
-          .select("_id ownerId coHostIds presenter.activePresenterId")
+          .select("_id ownerId coHostIds")
           .lean();
         if (!quiz) {
           return {
@@ -360,8 +368,6 @@ export function createProductionMembershipResolver(): PulseMembershipResolver {
         const isAdmin = isHead(identity.access);
         if (isOwner || isCoHost || isAdmin) {
           const role = isOwner ? "owner" : isCoHost ? "cohost" : "admin";
-          const isPresenter =
-            quiz.presenter?.activePresenterId?.toString() === identity.userId;
           return {
             ok: true,
             viewer: {
@@ -374,7 +380,8 @@ export function createProductionMembershipResolver(): PulseMembershipResolver {
                   ? { displayName: identity.displayName }
                   : {}),
               },
-              isPresenter,
+              // Socket authorization derives control from the committed Redis lease.
+              isPresenter: false,
               isPresenterView: requestPresenterView === true,
             },
           };

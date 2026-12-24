@@ -22,6 +22,10 @@ import type { PulseHostRole, PulseQuizStatus } from "@/lib/pulse/constants";
 import { pulseConfigSchema, readStoredConfig } from "@/lib/pulse/deckSchemas";
 import { linkHostAssignmentsForUser } from "@/lib/pulse/hostAssignments";
 import {
+  committedQuizStatus,
+  removeLiveCoHost,
+} from "@/lib/pulse/realtime/presenterBackend";
+import {
   RoomCodeExhaustedError,
   withUniqueRoomCode,
 } from "@/lib/pulse/roomCode";
@@ -235,21 +239,29 @@ async function listQuizzes(request: Request, userId?: string) {
   };
   const [quizzes, total] = await Promise.all([
     PulseQuiz.find(filter)
-      .select("title status roomCode ownerId hostAssignments createdAt")
+      .select(
+        "title status roomCode ownerId hostAssignments createdAt checkpoint.liveVersion",
+      )
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
     PulseQuiz.countDocuments(filter),
   ]);
-  return ok(
-    paginatedResponse(
-      quizzes.map((quiz) => summaryDto(quiz, userId)),
-      total,
-      page,
-      limit,
-    ),
-  );
+  let summaries: PulseQuizSummaryDto[];
+  try {
+    summaries = await Promise.all(
+      quizzes.map(async (quiz) =>
+        summaryDto(
+          { ...quiz, status: await committedQuizStatus(quiz) },
+          userId,
+        ),
+      ),
+    );
+  } catch {
+    return err("SERVICE_UNAVAILABLE", "Quiz state is temporarily unavailable.");
+  }
+  return ok(paginatedResponse(summaries, total, page, limit));
 }
 export async function listAdminQuizzes(request: Request) {
   const authorization = await requireAdmin(request);
@@ -280,14 +292,26 @@ export async function getAdminQuiz(request: Request, quizId: string) {
   const parsed = parseObjectId(quizId, "quizId");
   if (!parsed.ok) return parsed;
   const quiz = await PulseQuiz.findById(quizId).lean();
-  return quiz
-    ? ok(detailDto(quiz, "admin"))
-    : err("PULSE_QUIZ_NOT_FOUND", "Pulse quiz not found.");
+  if (!quiz) return err("PULSE_QUIZ_NOT_FOUND", "Pulse quiz not found.");
+  try {
+    return ok(
+      detailDto({ ...quiz, status: await committedQuizStatus(quiz) }, "admin"),
+    );
+  } catch {
+    return err("SERVICE_UNAVAILABLE", "Quiz state is temporarily unavailable.");
+  }
 }
 export async function getHostQuiz(request: Request, quizId: string) {
   const authorization = await requirePulseHost(request, quizId);
   if (!authorization.ok) return authorization;
-  return ok(detailDto(authorization.data.quiz, authorization.data.role));
+  const { quiz, role } = authorization.data;
+  try {
+    return ok(
+      detailDto({ ...quiz, status: await committedQuizStatus(quiz) }, role),
+    );
+  } catch {
+    return err("SERVICE_UNAVAILABLE", "Quiz state is temporarily unavailable.");
+  }
 }
 
 export async function changeCoHost(
@@ -307,7 +331,7 @@ export async function changeCoHost(
   const { email } = parsed.data;
   const { userId } = authorization.data;
   let result!: AppResult<PulseQuizDetailDto>;
-  await mongoose.connection.transaction(async (session) => {
+  const liveRemoval = await mongoose.connection.transaction(async (session) => {
     const quiz = await PulseQuiz.findById(quizId).session(session);
     if (!quiz) {
       result = err("PULSE_QUIZ_NOT_FOUND", "Pulse quiz not found.");
@@ -380,6 +404,18 @@ export async function changeCoHost(
         result = err("NOT_FOUND", "Co-host assignment not found.");
         return;
       }
+      if (
+        assignment.userId &&
+        ["lobby_open", "live", "paused", "interaction_locked"].includes(
+          quiz.status,
+        )
+      ) {
+        return {
+          quiz: quiz.toObject(),
+          actor: { kind: "host" as const, id: userId, role },
+          target: { id: assignment.userId.toString(), email },
+        } satisfies Parameters<typeof removeLiveCoHost>[0];
+      }
       if (assignment.userId)
         quiz.coHostIds = quiz.coHostIds.filter(
           (id) => id.toString() !== assignment.userId!.toString(),
@@ -399,7 +435,27 @@ export async function changeCoHost(
     );
     result = ok(detailDto(quiz.toObject(), role));
   });
-  return result;
+  if (!liveRemoval) return result;
+  try {
+    const outcome = await removeLiveCoHost(liveRemoval);
+    if (!outcome.ok) {
+      const code = outcome.error.code;
+      return err(
+        code === "PULSE_PRESENTER_OCCUPIED" ? "CONFLICT" : code,
+        outcome.error.message,
+      );
+    }
+    const quiz = await PulseQuiz.findById(quizId).lean();
+    if (!quiz) return err("PULSE_QUIZ_NOT_FOUND", "Pulse quiz not found.");
+    return ok(
+      detailDto(
+        { ...quiz, status: await committedQuizStatus(quiz) },
+        liveRemoval.actor.role,
+      ),
+    );
+  } catch {
+    return err("SERVICE_UNAVAILABLE", "Quiz state is temporarily unavailable.");
+  }
 }
 
 export type PulseLobbyOpenResult = {

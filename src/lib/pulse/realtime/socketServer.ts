@@ -1,4 +1,16 @@
-import { createPulseLiveState } from "./liveState";
+import { randomUUID } from "node:crypto";
+import { createPulseLiveState, type PulseDurableStore } from "./liveState";
+import { createPresenterCheckpoint } from "./presenterCheckpoint";
+import {
+  loadPresenterDeck,
+  reauthorizePresenter,
+  setPresenterBackendLiveState,
+} from "./presenterBackend";
+import {
+  createPresenterService,
+  isPresenterCommand,
+  isPresenterHost,
+} from "./presenterService";
 import type { Server as HttpServer } from "node:http";
 import { Server as SocketIOServer, type Socket } from "socket.io";
 
@@ -75,6 +87,7 @@ export type PulseSocketData = {
   quizId: string | null;
   viewer: PulseViewer | null;
   joinedRooms: string[];
+  control?: { id: string; ownershipId?: string };
 };
 
 export type PulseSocketServerOptions = {
@@ -89,6 +102,10 @@ export type PulseSocketServerOptions = {
   path?: string;
   corsOrigins?: string[];
   now?: () => number;
+  presenter?: Omit<
+    Parameters<typeof createPresenterService>[0],
+    "liveState"
+  > & { durable: PulseDurableStore };
 };
 
 export type PulseSocketServerHandle = {
@@ -173,7 +190,14 @@ export function attachPulseSocketServer(
   const io = new SocketIOServer(httpServer, {
     path: options.path ?? "/api/pulse/socket",
     ...(options.corsOrigins
-      ? { cors: { origin: options.corsOrigins, credentials: true } }
+      ? {
+          cors: { origin: options.corsOrigins, credentials: true },
+          // CORS alone does not restrict browser WebSocket upgrades.
+          allowRequest: (req, done) => {
+            const origin = req.headers.origin;
+            done(null, !origin || options.corsOrigins!.includes(origin));
+          },
+        }
       : {}),
   });
 
@@ -181,13 +205,114 @@ export function attachPulseSocketServer(
   const socketsByUser = new Map<string, Set<Socket>>();
   const activeSockets = new Map<string, Socket>();
 
+  const presenterOptions =
+    options.presenter ??
+    (options.singleton
+      ? {
+          durable: createPresenterCheckpoint(),
+          loadDeck: loadPresenterDeck,
+          reauthorize: reauthorizePresenter,
+        }
+      : undefined);
   const liveState = createPulseLiveState({
     now,
-    deliverEvent,
+    keyPrefix:
+      presenterOptions && "keyPrefix" in presenterOptions
+        ? presenterOptions.keyPrefix
+        : undefined,
+    durable: presenterOptions?.durable,
+    deliverEvent: publishCommitted,
     requireSnapshot: (quizId) =>
       deliverSnapshotRequired({ quizId, reason: "continuity_uncertain" }),
   });
-  const loadState = options.loadQuizState ?? liveState.loadQuizState;
+  const presenter = presenterOptions
+    ? createPresenterService({ ...presenterOptions, liveState, now })
+    : undefined;
+  const loadState =
+    options.loadQuizState ??
+    (async (quizId: string) => {
+      const live = await liveState.loadQuizState(quizId);
+      if (live || !presenterOptions) return live;
+      const quiz = await presenterOptions.loadDeck(quizId);
+      if (!quiz) return null;
+      if (
+        "checkpoint" in quiz &&
+        (quiz.checkpoint as { liveVersion?: number | null })?.liveVersion !=
+          null
+      ) {
+        throw new Error("Committed quiz state unavailable");
+      }
+      if (quiz.status !== "lobby_open") {
+        return {
+          quizId,
+          status: quiz.status,
+          version: 0,
+          serverTime: isoNow(),
+          activePresenterId: null,
+        };
+      }
+      await liveState.initialize(quizId, {
+        status: quiz.status,
+        activePresenterId: null,
+      });
+      return liveState.loadQuizState(quizId);
+    });
+
+  async function resolveViewer(
+    input: Parameters<PulseMembershipResolver["resolveViewer"]>[0],
+  ) {
+    const result = await options.membershipResolver.resolveViewer(input);
+    if (!presenter || !result.ok || result.viewer.actor.kind !== "host")
+      return result;
+    try {
+      const state = await loadState(input.quizId);
+      const lease = state?.presenterLease;
+      return {
+        ok: true as const,
+        viewer: {
+          ...result.viewer,
+          isPresenter:
+            isPresenterHost(result.viewer) &&
+            lease?.hostId === result.viewer.actor.id &&
+            lease.expiresAt > now(),
+        },
+      };
+    } catch {
+      return {
+        ok: false as const,
+        error: makePulseRealtimeError(
+          "PULSE_REALTIME_UNAVAILABLE",
+          "Live state unavailable.",
+        ),
+      };
+    }
+  }
+
+  function dropControl(data: PulseSocketData, viewer: PulseViewer | null) {
+    const control = data.control;
+    data.control = undefined;
+    if (control && viewer)
+      safeCall(() => presenter?.leave(viewer, control.id, control.ownershipId));
+  }
+
+  async function publishCommitted(event: PulseSourceEvent) {
+    if (
+      presenter &&
+      (event.type === "presenter.changed" ||
+        event.type === "quiz.presenter_transition")
+    ) {
+      const actors = new Map<string, PulseVerifiedActor>();
+      for (const socket of activeSockets.values()) {
+        const { viewer } = socket.data as PulseSocketData;
+        if (viewer?.quizId === event.quizId && viewer.actor.kind === "host") {
+          actors.set(viewer.actor.id, viewer.actor);
+        }
+      }
+      for (const actor of actors.values())
+        await refreshUserAccess(event.quizId, actor);
+    }
+    deliverEvent(event);
+  }
 
   // Each socket may have a different visible history, even within one room.
   type Stream = {
@@ -239,6 +364,14 @@ export function attachPulseSocketServer(
   ) {
     const pending = streams.get(socket)?.pending ?? [];
     const snapshot = projectSnapshot(viewer, source);
+    const data = socket.data as PulseSocketData;
+    if (data.control) {
+      data.control.ownershipId =
+        viewer.isPresenter && viewer.actor.id === source.presenterLease?.hostId
+          ? source.presenterLease.ownershipId
+          : undefined;
+      snapshot.state = { ...snapshot.state, connectionId: data.control.id };
+    }
     streams.set(socket, { seen: source.version, visible: source.version });
     socket.emit("pulse.snapshot", {
       ...snapshot,
@@ -326,6 +459,7 @@ export function attachPulseSocketServer(
     if (!data.quizId) return;
     const prevQuizId = data.quizId;
     const prevViewer = data.viewer;
+    dropControl(data, prevViewer);
     streams.delete(socket);
     for (const room of data.joinedRooms) {
       await socket.leave(room);
@@ -353,6 +487,7 @@ export function attachPulseSocketServer(
     const data = socket.data as PulseSocketData;
     const quizId = data.quizId;
     const viewer = data.viewer;
+    dropControl(data, viewer);
     streams.delete(socket);
     for (const room of data.joinedRooms) {
       await socket.leave(room);
@@ -429,6 +564,35 @@ export function attachPulseSocketServer(
   io.on("connection", (socket) => {
     activeSockets.set(socket.id, socket);
     const data = socket.data as PulseSocketData;
+    const heartbeat = presenter
+      ? setInterval(() => {
+          const { viewer, control } = data;
+          if (viewer && control)
+            safeCall(async () => {
+              const membership = await resolveViewer({
+                quizId: viewer.quizId,
+                identity: data.identity,
+                requestPresenterView: viewer.isPresenterView,
+              });
+              if (data.viewer !== viewer || data.control !== control) return;
+              if (!membership.ok && !membership.error.retryable) {
+                await revokeSocket(socket, "removed_or_blocked");
+                return;
+              }
+              if (!membership.ok) return;
+              if (
+                !isPresenterHost(membership.viewer) ||
+                viewer.isPresenter !== membership.viewer.isPresenter
+              ) {
+                await replaceViewer(socket, membership.viewer);
+                await syncSocket(socket, membership.viewer);
+              }
+              if (data.control === control)
+                await presenter.heartbeat(membership.viewer, control.id);
+            });
+        }, 10_000)
+      : undefined;
+    heartbeat?.unref();
     safeCall(() =>
       options.hooks?.onConnect?.({
         socketId: socket.id,
@@ -455,7 +619,7 @@ export function attachPulseSocketServer(
       const generation = ++joinGeneration;
       const rawObj = raw as Record<string, unknown>;
       const requestPresenterView = rawObj.presenterView === true;
-      const membership = await options.membershipResolver.resolveViewer({
+      const membership = await resolveViewer({
         quizId: parsed.data.quizId,
         identity: data.identity,
         requestPresenterView,
@@ -478,6 +642,33 @@ export function attachPulseSocketServer(
       // Drop any previous quiz/role subscriptions before joining new server-derived rooms.
       await leaveCurrentQuiz(socket, true);
       const viewer = membership.viewer;
+      if (presenter && isPresenterHost(viewer)) {
+        const id = randomUUID();
+        let registered = false;
+        try {
+          registered = await presenter.join(viewer, id);
+        } catch {
+          // A pending transition or unavailable presence store blocks control registration.
+        }
+        if (!registered || generation !== joinGeneration || !socket.connected) {
+          if (registered) safeCall(() => presenter.leave(viewer, id));
+          if (socket.connected && generation === joinGeneration)
+            socket.emit("pulse.ack", {
+              type: "pulse.ack",
+              ok: false,
+              quizId: viewer.quizId,
+              requestId: parsed.data.requestId,
+              serverTime: isoNow(),
+              replayed: false,
+              error: makePulseRealtimeError(
+                "PULSE_REALTIME_UNAVAILABLE",
+                "Host connection unavailable.",
+              ),
+            } satisfies PulseAck);
+          return;
+        }
+        data.control = { id };
+      }
       const rooms = deriveRoomsForViewer(viewer);
       for (const room of rooms) {
         await socket.join(room);
@@ -562,14 +753,24 @@ export function attachPulseSocketServer(
         } satisfies PulseAck);
         return;
       }
-      const membership = await options.membershipResolver.resolveViewer({
+      const membership = await resolveViewer({
         quizId: parsed.data.quizId,
         identity: data.identity,
         requestPresenterView: data.viewer?.isPresenterView,
       });
       if (!membership.ok) {
-        if (data.quizId === parsed.data.quizId) {
+        if (data.quizId === parsed.data.quizId && !membership.error.retryable) {
           await revokeSocket(socket, "removed_or_blocked");
+        } else {
+          socket.emit("pulse.ack", {
+            type: "pulse.ack",
+            ok: false,
+            quizId: parsed.data.quizId,
+            requestId: parsed.data.requestId,
+            serverTime: isoNow(),
+            replayed: false,
+            error: membership.error,
+          } satisfies PulseAck);
         }
         return;
       }
@@ -594,13 +795,13 @@ export function attachPulseSocketServer(
       }
 
       // Always re-verify current membership, role, removal, and block status on commands.
-      const membership = await options.membershipResolver.resolveViewer({
+      const membership = await resolveViewer({
         quizId: parsed.data.quizId,
         identity: data.identity,
         requestPresenterView: data.viewer?.isPresenterView,
       });
       if (!membership.ok) {
-        if (data.quizId === parsed.data.quizId) {
+        if (data.quizId === parsed.data.quizId && !membership.error.retryable) {
           await revokeSocket(socket, "removed_or_blocked");
           return;
         }
@@ -615,6 +816,14 @@ export function attachPulseSocketServer(
           replayed: false,
           error: membership.error,
         } satisfies PulseAck);
+        return;
+      }
+
+      if (presenter && isPresenterCommand(parsed.data.command)) {
+        const id =
+          data.quizId === parsed.data.quizId ? data.control?.id : undefined;
+        const ack = await presenter.handle(raw, membership.viewer, id ?? "");
+        socket.emit("pulse.ack", ack);
         return;
       }
 
@@ -662,6 +871,8 @@ export function attachPulseSocketServer(
     const onDisconnect = (reason: string) => {
       const prevQuizId = data.quizId;
       const prevViewer = data.viewer;
+      if (heartbeat) clearInterval(heartbeat);
+      dropControl(data, prevViewer);
       unindexSocket(socket, prevViewer);
       activeSockets.delete(socket.id);
       data.quizId = null;
@@ -751,6 +962,7 @@ export function attachPulseSocketServer(
 
   async function replaceViewer(socket: Socket, viewer: PulseViewer) {
     const data = socket.data as PulseSocketData;
+    if (!isPresenterHost(viewer)) dropControl(data, data.viewer);
     const rooms = deriveRoomsForViewer(viewer);
     streams.delete(socket);
     unindexSocket(socket, data.viewer);
@@ -784,7 +996,7 @@ export function attachPulseSocketServer(
       if (data.quizId !== quizId || !data.viewer) continue;
       const current = data.viewer;
       streams.delete(socket);
-      const membership = await options.membershipResolver.resolveViewer({
+      const membership = await resolveViewer({
         quizId,
         identity: data.identity,
         requestPresenterView: data.viewer?.isPresenterView,
@@ -829,6 +1041,7 @@ export function attachPulseSocketServer(
     });
     if (options.singleton) {
       delete globalForPulse.__pulseSocketServerHandle;
+      setPresenterBackendLiveState();
     }
   }
 
@@ -845,6 +1058,7 @@ export function attachPulseSocketServer(
 
   if (options.singleton) {
     globalForPulse.__pulseSocketServerHandle = handle;
+    setPresenterBackendLiveState(liveState);
   }
 
   return handle;
