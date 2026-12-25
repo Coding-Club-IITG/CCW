@@ -39,7 +39,9 @@ export function createPulsePresence(
   const tails = new Map<string, Promise<void>>();
 
   const keyFor = (quizId: string, actor: PresenceActor) =>
-    [keyPrefix, quizId, actor.kind, actor.id].map(encodeURIComponent).join(":");
+    [keyPrefix, ...[quizId, actor.kind, actor.id].map(encodeURIComponent)].join(
+      ":",
+    );
 
   // Writes for one socket run in order, so a slow join or refresh cannot land
   // after that socket's disconnect.

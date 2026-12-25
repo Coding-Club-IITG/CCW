@@ -427,11 +427,24 @@ describe("access changes", () => {
     expect(canSendPulseCommand(state(), "quiz.pause")).toBe(true);
     transport.receive("pulse.snapshot", snapshot(10, { role: "participant" }));
     expect(state()).toMatchObject({
-      status: "synchronized",
+      status: "reconnecting",
       role: "participant",
       view: { viewerRole: "participant" },
     });
     expect(state().view).not.toHaveProperty("participants");
+
+    // It joins once more so the server records the participant identity.
+    expect(transport.count("pulse.join")).toBe(2);
+    const { requestId } = transport.last("pulse.join")!;
+    transport.receive(
+      "pulse.snapshot",
+      snapshot(10, { requestId, role: "participant" }),
+    );
+    expect(state()).toMatchObject({
+      status: "synchronized",
+      role: "participant",
+    });
+    expect(transport.count("pulse.join")).toBe(2);
     expect(canSendPulseCommand(state(), "quiz.pause")).toBe(false);
   });
 
@@ -445,7 +458,7 @@ describe("access changes", () => {
       role: "participant",
     });
     expect(state().view).not.toHaveProperty("participants");
-    const { requestId } = transport.last("pulse.snapshot.request")!;
+    const { requestId } = transport.last("pulse.join")!;
     transport.receive(
       "pulse.snapshot",
       snapshot(11, { requestId, role: "participant" }),
@@ -454,6 +467,19 @@ describe("access changes", () => {
       status: "synchronized",
       lastReceivedVersion: 11,
     });
+  });
+
+  it("accepts a presenter change at the same version without joining again", async () => {
+    const { state, openAndJoin } = setup();
+    const transport = await openAndJoin(10, { role: "host" });
+    expect(canSendPulseCommand(state(), "presenter.navigate")).toBe(false);
+    transport.receive("pulse.snapshot", snapshot(10, { role: "presenter" }));
+    expect(state()).toMatchObject({
+      status: "synchronized",
+      role: "presenter",
+    });
+    expect(canSendPulseCommand(state(), "presenter.navigate")).toBe(true);
+    expect(transport.count("pulse.join")).toBe(1);
   });
 
   it("applies a demotion that happened while disconnected", async () => {

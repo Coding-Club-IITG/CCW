@@ -104,6 +104,10 @@ function roleOf(snapshot: PulseSnapshot): PulseViewerKind | null {
     : null;
 }
 
+function isHostKind(role: PulseViewerKind | null): boolean {
+  return role !== null && role !== "participant" && role !== "guest";
+}
+
 /** Returns the changed fields, or null for an event this client cannot apply. */
 function reduceEvent(
   state: PulseClientState,
@@ -249,15 +253,7 @@ export function createPulseClientStore(options: PulseClientOptions) {
         if (connection === current) listener(payload);
       });
 
-    listen("connect", () => {
-      connection.pendingRequestId = newRequestId();
-      transport.emit("pulse.join", {
-        type: "pulse.join",
-        quizId,
-        requestId: connection.pendingRequestId,
-        ...(options.presenterView ? { presenterView: true } : {}),
-      });
-    });
+    listen("connect", () => sendJoin(connection));
     listen("connect_error", (error) => {
       // Handshake refusals carry a Pulse error; plain network failures do not.
       const parsed = pulseRealtimeErrorSchema.safeParse(
@@ -281,6 +277,16 @@ export function createPulseClientStore(options: PulseClientOptions) {
       );
     });
     transport.connect();
+  }
+
+  function sendJoin(connection: Connection) {
+    connection.pendingRequestId = newRequestId();
+    connection.transport?.emit("pulse.join", {
+      type: "pulse.join",
+      quizId: connection.quizId,
+      requestId: connection.pendingRequestId,
+      ...(options.presenterView ? { presenterView: true } : {}),
+    });
   }
 
   /* ---------- Snapshots and updates ---------- */
@@ -343,6 +349,9 @@ export function createPulseClientStore(options: PulseClientOptions) {
       return;
     }
 
+    // Hosts and participants have separate server identities.
+    const identityChanged =
+      roleChanged && isHostKind(role) !== isHostKind(state.role);
     if (roleChanged) {
       // Buffered events were filtered for the old role, so do not replay them.
       if (connection.buffer.some((e) => e.version > snapshot.version)) {
@@ -366,6 +375,15 @@ export function createPulseClientStore(options: PulseClientOptions) {
     connection.buffer = [];
     for (const event of buffered) applyEvent(connection, event);
 
+    if (identityChanged) {
+      // Old private state is already gone. Joining again moves this
+      // connection's presence to the new identity and returns a new snapshot.
+      connection.resyncAgain = false;
+      setState({ status: "reconnecting" });
+      waitForSnapshot(connection);
+      sendJoin(connection);
+      return;
+    }
     // `stale` here means the role changed but the state is older than what we had.
     if (stale || connection.resyncAgain) requestSnapshot(connection);
     if (!connection.pendingRequestId) setState({ status: "synchronized" });

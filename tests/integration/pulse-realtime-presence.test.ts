@@ -4,6 +4,10 @@ import type { AddressInfo } from "node:net";
 import { io } from "socket.io-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  createGuestRecoveryToken,
+  verifyGuestRecoveryToken,
+} from "@/lib/pulse/realtime/auth";
 import { createPulseClientStore } from "@/lib/pulse/realtime/clientStore";
 import { PULSE_TEST_ACTORS } from "@/lib/pulse/realtime/fixtures";
 import { createPulsePresence } from "@/lib/pulse/realtime/presence";
@@ -16,6 +20,7 @@ import { attachPulseSocketServer } from "@/lib/pulse/realtime/socketServer";
 import { getRedis } from "@/lib/redis";
 
 const { H, P1, P2 } = PULSE_TEST_ACTORS;
+const GUEST_SECRET = "test-guest-secret-at-least-32-characters-long";
 const cleanups: Array<() => Promise<unknown> | void> = [];
 
 afterEach(async () => {
@@ -23,7 +28,7 @@ afterEach(async () => {
 });
 
 function isolatedPresence(now?: () => number) {
-  const keyPrefix = `pulse-test-presence-${randomUUID()}`;
+  const keyPrefix = `pulse:test-presence:${randomUUID()}`;
   const create = () => {
     const presence = createPulsePresence({ keyPrefix, ttlMs: 45_000, now });
     cleanups.push(presence.close);
@@ -39,9 +44,12 @@ function isolatedPresence(now?: () => number) {
 
 describe("presence service", () => {
   it("keeps a user online until the last tab closes, per quiz", async () => {
-    const presence = isolatedPresence().create();
+    const { keyPrefix, create } = isolatedPresence();
+    const presence = create();
     await presence.add("tab-1", "A", P2);
     await presence.add("tab-2", "A", P2);
+    const redis = await getRedis();
+    expect(await redis.zCard(`${keyPrefix}:A:guest:P2`)).toBe(2);
     expect(await presence.countConnections("A", P2)).toBe(2);
     expect(await presence.isOnline("B", P2)).toBe(false);
     expect(await presence.isOnline("A", P1)).toBe(false);
@@ -132,18 +140,41 @@ describe("client, socket server and presence together", () => {
     const server = attachPulseSocketServer(http, {
       hooks: presence.hooks,
       identityResolver: {
-        resolveIdentity: async ({ auth }) => ({
-          ok: true,
-          identity: {
-            kind: "participant",
-            iitgUserId: String(auth.user),
-            email: "",
-          },
-        }),
+        async resolveIdentity({ auth, quizId }) {
+          if (auth.guestToken !== undefined) {
+            const verified = verifyGuestRecoveryToken(auth.guestToken, {
+              expectedQuizId: quizId ?? "",
+              secret: GUEST_SECRET,
+            });
+            if (!verified.ok) return verified;
+            const { participantId } = verified;
+            return {
+              ok: true,
+              identity: {
+                kind: "guest",
+                quizId: verified.quizId,
+                participantId,
+              },
+            };
+          }
+          return {
+            ok: true,
+            identity: {
+              kind: "participant",
+              iitgUserId: String(auth.user),
+              email: "",
+            },
+          };
+        },
       },
       membershipResolver: {
         async resolveViewer({ quizId, identity }) {
-          const id = identity.kind === "participant" ? identity.iitgUserId : "";
+          const id =
+            identity.kind === "participant"
+              ? identity.iitgUserId
+              : identity.kind === "guest"
+                ? identity.participantId
+                : "";
           const actor = users.get(id);
           if (!actor || blocked.has(id)) return denied;
           return {
@@ -161,13 +192,20 @@ describe("client, socket server and presence together", () => {
       http.close();
     });
 
+    // Guests use a signed 4.2 recovery token; everyone else a session.
+    const guestToken = createGuestRecoveryToken({
+      quizId: "A",
+      participantId: "P2",
+      secret: GUEST_SECRET,
+    });
+
     function openTab(user: string) {
       let online = true;
       let socket: ReturnType<typeof io> | undefined;
       const client = createPulseClientStore({
         getAuth: () => {
           if (!online) throw new Error("offline");
-          return { user };
+          return user === "P2" ? { guestToken } : { user };
         },
         createTransport: (auth) =>
           (socket = io(url, {
@@ -270,8 +308,58 @@ describe("client, socket server and presence together", () => {
     },
   );
 
+  it("restores the same guest after a page refresh", async () => {
+    const { presence, openTab, status, change } = await start();
+    const before = openTab("P2");
+    await status(before, "synchronized");
+    const { self } = before.state().view;
+    before.client.close();
+    change("paused");
+
+    const after = openTab("P2");
+    await status(after, "synchronized");
+    expect(after.state()).toMatchObject({
+      role: "guest",
+      quiz: { status: "paused" },
+      view: { self },
+    });
+    await vi.waitFor(async () =>
+      expect(await presence.countConnections("A", P2)).toBe(1),
+    );
+  });
+
+  it("applies a demotion, then a removal, made while both tabs are offline", async () => {
+    const { presence, users, openTab, status } = await start();
+    const tabs = [openTab("H"), openTab("H")];
+    const asParticipant = { kind: "participant", id: "H" } as const;
+    for (const tab of tabs) await status(tab, "synchronized");
+
+    for (const tab of tabs) tab.goOffline();
+    for (const tab of tabs) await status(tab, "reconnecting");
+    users.set("H", { ...asParticipant, role: "participant" });
+    for (const tab of tabs) tab.goOnline();
+    for (const tab of tabs) {
+      await status(tab, "synchronized");
+      expect(tab.state().role).toBe("participant");
+      expect(tab.state().view).not.toHaveProperty("participants");
+    }
+    await vi.waitFor(async () => {
+      expect(await presence.countConnections("A", asParticipant)).toBe(2);
+      expect(await presence.isOnline("A", H)).toBe(false);
+    });
+
+    for (const tab of tabs) tab.goOffline();
+    for (const tab of tabs) await status(tab, "reconnecting");
+    users.delete("H");
+    for (const tab of tabs) tab.goOnline();
+    for (const tab of tabs) {
+      await status(tab, "access_denied");
+      expect(tab.state()).toMatchObject({ role: null, quiz: null, view: {} });
+    }
+  });
+
   it("moves a connected host to participant permissions at the same version", async () => {
-    const { server, users, openTab, status } = await start();
+    const { server, presence, users, openTab, status } = await start();
     const host = openTab("H");
     await status(host, "synchronized");
     expect(host.state()).toMatchObject({ role: "presenter" });
@@ -279,10 +367,18 @@ describe("client, socket server and presence together", () => {
 
     users.set("H", { kind: "participant", id: "H", role: "participant" });
     await server.refreshUserAccess("A", H);
-    await vi.waitFor(() => expect(host.state().role).toBe("participant"));
-    expect(host.state()).toMatchObject({
-      status: "synchronized",
-      lastReceivedVersion: 10,
+    await vi.waitFor(() =>
+      expect(host.state()).toMatchObject({
+        status: "synchronized",
+        role: "participant",
+        lastReceivedVersion: 10,
+      }),
+    );
+    await vi.waitFor(async () => {
+      expect(
+        await presence.isOnline("A", { kind: "participant", id: "H" }),
+      ).toBe(true);
+      expect(await presence.isOnline("A", H)).toBe(false);
     });
     expect(host.state().view).not.toHaveProperty("participants");
   });
