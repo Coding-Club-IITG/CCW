@@ -140,6 +140,34 @@ public event arrives at v13:
 - Without `prevVisibleVersion` (or after a missed v12 public event): client
   treats `11 -> 13` as a gap and requests a fresh authorized snapshot.
 
+## Client Sync & Presence (Phase 4.4)
+
+Use `usePulseQuiz(quizId, { getAuth })` from
+`@/components/pulse/usePulseQuiz`. It returns `state`, `can(command)`,
+`sendCommand(command, payload, idempotencyKey?)` and `retry()`.
+
+- Enable a live control only when `can(command)` is true. It is false unless
+  `state.status` is `synchronized`.
+- Every attempt opens a new socket, calls `getAuth` again and rejoins. A
+  non-retryable refusal clears all quiz state and stops retries.
+- An event type without a reducer in `clientStore.ts` triggers a snapshot
+  request. Add a case to `reduceEvent` to apply it directly.
+
+Create one presence service per socket server process and pass its hooks:
+
+```ts
+const presence = createPulsePresence();
+attachPulseSocketServer(httpServer, { ...options, hooks: presence.hooks });
+await presence.isOnline(quizId, viewer.actor);
+```
+
+Redis stores one sorted set per quiz and user (`pulse:presence:<quizId>:<kind>:<id>`),
+with socket IDs as members and expiry times as scores. Entries last 45 s and
+are refreshed every 15 s. Presence never changes quiz or presenter state.
+
+To try it locally, run `pnpm tsx scripts/pulse-realtime-dev.ts` beside
+`pnpm dev:web` and open `/pulse/realtime-test` (disabled in production).
+
 ## Integration Points
 
 - **Phase 4.2 (Authentication & Socket.IO):**
