@@ -18,6 +18,10 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:ci": "tsx tests/run-ci.ts",
+    "test:pulse:e2e": "tsx tests/pulse-e2e/browserSuite.ts",
+    "test:pulse:load:smoke": "tsx tests/pulse-e2e/loadDriver.ts --smoke",
+    "test:pulse:load:500x3": "tsx tests/pulse-e2e/loadDriver.ts --rooms 3 --clients-per-room 500 --ramp-seconds 30 --reconnect-rate 0.1 --mutations 5",
+    "test:pulse:report": "tsx tests/pulse-e2e/runAll.ts",
     "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
