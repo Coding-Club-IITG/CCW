@@ -10,6 +10,7 @@ import {
   type PulseQuizStatus,
 } from "@/lib/pulse/constants";
 import { getPulseParticipantIdentity } from "@/lib/pulse/participantAuth";
+import { committedQuizStatus } from "@/lib/pulse/realtime/presenterBackend";
 import {
   pulseRegistrationFieldsSchema,
   type PulseRegistrationField,
@@ -82,7 +83,7 @@ async function getRoomLookup(
     ...(!joining ? { status: { $in: ["draft", "scheduled"] } } : {}),
   })
     .select(
-      "title roomCode status schedule registration.maxParticipants registration.allowLateJoin registration.allowIITGAccounts participantCount" +
+      "title roomCode status schedule registration.maxParticipants registration.allowLateJoin registration.allowIITGAccounts participantCount checkpoint.liveVersion" +
         (identity ? " registration.fields" : ""),
     )
     .lean<
@@ -94,9 +95,15 @@ async function getRoomLookup(
         | "schedule"
         | "registration"
         | "participantCount"
+        | "checkpoint"
       > & { _id: Types.ObjectId }
     >();
   if (!quiz) return err("NOT_FOUND", "Invalid room code");
+  try {
+    quiz.status = await committedQuizStatus(quiz);
+  } catch {
+    return err("SERVICE_UNAVAILABLE", "Quiz state is temporarily unavailable");
+  }
 
   // Phase 3.4/3.5 own the participant model and all writes; use the documented
   // collection and identity/state projection until their model is merged.

@@ -185,6 +185,14 @@ export const PULSE_AUDIT_EVENT_TYPES = [
   "participant.removed",
   "participant.blocked",
   "participant.unblocked",
+  "presenter.claimed",
+  "presenter.released",
+  "presenter.transferred",
+  "quiz.started",
+  "quiz.navigated",
+  "quiz.responses_closed",
+  "quiz.revealed",
+  "quiz.completed",
 ] as const;
 export type PulseAuditEventType = (typeof PULSE_AUDIT_EVENT_TYPES)[number];
 
@@ -256,6 +264,8 @@ export function pulseErrorMessage(error: PulseAppError): string {
       return "Your view is out of date. Syncing latest state.";
     case "PULSE_VERSION_CONFLICT":
       return "The quiz state changed. Please refresh and try again.";
+    case "PULSE_PRESENTER_OCCUPIED":
+      return "Another host is presenting.";
     case "PULSE_RATE_LIMITED":
       return "Too many requests. Please wait a moment and try again.";
     case "CONFLICT":

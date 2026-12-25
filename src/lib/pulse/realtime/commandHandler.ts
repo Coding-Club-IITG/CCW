@@ -460,7 +460,11 @@ export function createPulseCommandHandler<
       },
       keyPrefix,
     );
-    const payloadHash = hashCommandPayload(message.command, parsedPayload.data);
+    const payloadHash = hashCommandPayload(
+      message.command,
+      parsedPayload.data,
+      message.expectedVersion,
+    );
     const ownerToken = randomBytes(16).toString("hex");
     const startedAt = now();
 

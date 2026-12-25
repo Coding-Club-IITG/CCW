@@ -200,6 +200,14 @@ const CheckpointSchema = new Schema(
   {
     lastCompletedSlideIndex: { type: Number, min: -1, default: -1 },
     lastCheckpointAt: { type: Date, default: null },
+    liveVersion: { type: Number, min: 0, default: null },
+    liveDecisionId: { type: String, default: null },
+    liveDecision: {
+      type: String,
+      enum: ["committed", "aborted"],
+      default: null,
+    },
+    ownershipId: { type: String, default: null },
   },
   { _id: false },
 );
