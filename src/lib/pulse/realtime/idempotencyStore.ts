@@ -244,7 +244,7 @@ function parseRecord(raw: string): PulseIdempotencyRecord | null {
   }
 }
 
-async function getRedisWithTimeout(timeoutMs: number) {
+export async function getRedisWithTimeout(timeoutMs: number) {
   const signal = AbortSignal.timeout(timeoutMs);
   const client = await new Promise<Awaited<ReturnType<typeof getRedis>>>(
     (resolve, reject) => {
