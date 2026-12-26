@@ -82,6 +82,19 @@ function reject(
   } as const;
 }
 
+/**
+ * Key root shared by every Redis key of one live quiz. The braces form a Redis
+ * hash tag, so a Lua script may touch the state and other per-quiz keys together.
+ */
+export function pulseLiveKeyRoot(quizId: string, keyPrefix = "pulse") {
+  return `${keyPrefix}:{${pulseIdSchema.parse(quizId)}}`;
+}
+
+/** Redis hash holding a live quiz's `version` and opaque `source` JSON. */
+export function pulseLiveStateKey(quizId: string, keyPrefix = "pulse") {
+  return pulseLiveKeyRoot(quizId, keyPrefix) + ":state";
+}
+
 export function createPulseLiveState(options: {
   deliverEvent: (event: PulseSourceEvent) => void;
   requireSnapshot: (quizId: string) => void;
@@ -89,9 +102,8 @@ export function createPulseLiveState(options: {
   now?: () => number;
 }) {
   const now = () => new Date((options.now ?? Date.now)()).toISOString();
-  const root = (id: string) =>
-    `${options.keyPrefix ?? "pulse"}:{${pulseIdSchema.parse(id)}}`;
-  const stateKey = (id: string) => root(id) + ":state";
+  const root = (id: string) => pulseLiveKeyRoot(id, options.keyPrefix);
+  const stateKey = (id: string) => pulseLiveStateKey(id, options.keyPrefix);
   function receiptKey(op: Operation) {
     const scope = [op.actor.kind, op.actor.id, op.command, op.idempotencyKey];
     const digest = createHash("sha256")

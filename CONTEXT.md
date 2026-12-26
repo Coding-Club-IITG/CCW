@@ -23,7 +23,7 @@ programming systems, content, administration, and background integrations.
 - **Administration:** Management surfaces for users, content, events, projects,
   notifications, hackathons, contests, and recruitment.
 - **Pulse:** Live, host-run quizzes joined by room code. Durable quiz data
-  lives in MongoDB (`PulseQuiz`, `PulseAuditEvent`); live session state is
+  lives in MongoDB (`PulseQuiz`, `PulseAuditEvent`, `PulseResponse`); live session state is
   planned for Redis. Phase 1 currently contains the data models, host
   authorization/linking helpers, and audited management APIs; pages are next.
 
@@ -58,7 +58,8 @@ programming systems, content, administration, and background integrations.
 - `src/lib/jobs`: Agenda setup, scheduled job implementations, and their shared
   schedule configuration
 - `src/lib/pulse`: Pulse live-quiz constants, room-code generation, and audit
-  helpers, draft schemas, and atomic host-assignment linking
+  helpers, draft schemas, and atomic host-assignment linking;
+  `src/lib/pulse/responses` holds host-paced answer submission and locking
 - `src/lib/platforms`: Competitive Programming platform integration adapters
   and shared coordination
 - `src/models`: Mongoose models
