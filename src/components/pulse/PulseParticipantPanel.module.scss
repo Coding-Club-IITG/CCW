@@ -1,0 +1,152 @@
+@use "@/styles/mixins" as *;
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.headingBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.title {
+  @include section-title(0);
+  font-size: 1.125rem;
+}
+
+.subtitle {
+  @include standard-page-subtitle;
+  font-size: 13px;
+  margin: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+
+.itemInfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--foreground-strong);
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  @include badge-neutral;
+  font-size: 11px;
+  padding: 2px 6px;
+
+  &.registered {
+    @include badge-success;
+  }
+
+  &.pending {
+    @include badge-warning;
+  }
+
+  &.removed {
+    @include badge-neutral;
+  }
+
+  &.blocked {
+    @include badge-chip(
+      var(--error-bg),
+      var(--error-text),
+      var(--error-border)
+    );
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.emptyText {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+  padding: 0.5rem 0;
+}
+
+.paginationWrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.responseList {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  margin: 0;
+
+  @media (min-width: 480px) {
+    grid-template-columns: minmax(120px, auto) 1fr;
+    column-gap: 1.5rem;
+  }
+
+  dt {
+    @include micro-label($text-xs, 0.08em);
+    margin: 0;
+  }
+
+  dd {
+    margin: 0;
+    font-size: 14px;
+    color: var(--foreground-strong);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.extraSection {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.extraHeading {
+  @include micro-label($text-xs, 0.08em);
+  margin: 0;
+}

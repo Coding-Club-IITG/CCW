@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useState } from "react";
 
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import PulseCoHostPanel from "@/components/pulse/PulseCoHostPanel";
+import PulseParticipantPanel from "@/components/pulse/PulseParticipantPanel";
 import Button from "@/components/shared/Button";
 import EmptyState from "@/components/shared/EmptyState";
 import InlineNotice from "@/components/shared/InlineNotice";
@@ -168,6 +169,8 @@ export default function AdminPulseQuizPage({
         accessRole="admin"
         apiBase="/api/admin/pulse"
       />
+
+      <PulseParticipantPanel quizId={quiz.id} apiBase="/api/admin/pulse" />
 
       <section className={styles.actionsCard} aria-labelledby="actions-heading">
         <h2 id="actions-heading" className={styles.actionsHeading}>

@@ -223,7 +223,7 @@ describe("Pulse room lookup", () => {
     });
     expect(await lookup()).toMatchObject({
       status: 403,
-      body: { error: { message: "You have been blocked from this quiz" } },
+      body: { error: { message: "Your access to this quiz has ended." } },
     });
   });
 

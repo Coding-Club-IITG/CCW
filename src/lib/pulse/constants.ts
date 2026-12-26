@@ -109,13 +109,19 @@ export const PULSE_DEFAULT_ALLOW_LATE_JOIN = false;
 
 /* ---------- Participants ---------- */
 
-export const PULSE_PARTICIPANT_REGISTRATION_STATES = ["registered"] as const;
 export const PULSE_PARTICIPANT_PRESENCE_STATES = ["online", "offline"] as const;
 // Visible label suffix, e.g. "#4821": four digits, unique within one quiz.
 export const PULSE_VISIBLE_SUFFIX_DIGITS = 4;
 export const PULSE_DISPLAY_NAME_MAX_LENGTH = 64;
 // Bounded retries for suffix collisions and concurrent-registration races.
 export const PULSE_REGISTRATION_ATTEMPTS = 8;
+export const PULSE_PARTICIPANT_REGISTRATION_STATES = [
+  "pending",
+  "registered",
+  "removed",
+] as const;
+export type PulseParticipantRegistrationState =
+  (typeof PULSE_PARTICIPANT_REGISTRATION_STATES)[number];
 
 export const PULSE_REGISTRATION_FIELD_TYPES = [
   "short-text",
@@ -184,6 +190,9 @@ export const PULSE_AUDIT_EVENT_TYPES = [
   "host.linked",
   "deck.saved",
   "lobby.opened",
+  "participant.removed",
+  "participant.blocked",
+  "participant.unblocked",
 ] as const;
 export type PulseAuditEventType = (typeof PULSE_AUDIT_EVENT_TYPES)[number];
 
@@ -241,6 +250,22 @@ export function pulseErrorMessage(error: PulseAppError): string {
       return "You don't have a host assignment for this quiz.";
     case "PULSE_QUIZ_NOT_FOUND":
       return "This quiz could not be found.";
+    case "PULSE_INVALID_MESSAGE":
+      return "That request could not be processed. Please refresh and try again.";
+    case "PULSE_IDEMPOTENCY_CONFLICT":
+      return "This action key was already used with different data.";
+    case "PULSE_COMMAND_IN_PROGRESS":
+      return "This action is still being processed. Please wait and retry.";
+    case "PULSE_COMMAND_UNCERTAIN":
+      return "Could not confirm whether this action completed. Refresh before retrying.";
+    case "PULSE_REALTIME_UNAVAILABLE":
+      return "Live quiz service is temporarily unavailable. Please try again.";
+    case "PULSE_SNAPSHOT_REQUIRED":
+      return "Your view is out of date. Syncing latest state.";
+    case "PULSE_VERSION_CONFLICT":
+      return "The quiz state changed. Please refresh and try again.";
+    case "PULSE_RATE_LIMITED":
+      return "Too many requests. Please wait a moment and try again.";
     case "CONFLICT":
       return error.message;
     case "VALIDATION_ERROR": {
