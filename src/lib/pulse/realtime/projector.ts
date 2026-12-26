@@ -8,6 +8,7 @@ import type {
   PulseRealtimeQuizStatus,
   PulseSnapshot,
 } from "@/lib/pulse/realtime/protocol";
+import type { PulseAnswerWindow } from "@/lib/pulse/responses/answerWindow";
 
 /* ---------- Source state types (server-only, never sent raw) ---------- */
 
@@ -57,6 +58,11 @@ export type PulseSourceQuizState = {
   qaEntries?: PulseSourceQaEntry[];
   /** Test-only counter value for Phase 4 transport tests. */
   counter?: number;
+  /**
+   * Server-only answer window of the active question (Phase 5.3). Set by the
+   * presenter and timer services; never projected to clients.
+   */
+  answerWindow?: PulseAnswerWindow | null;
   /** Any internal/server-only metadata — MUST NEVER be projected to clients. */
   internal?: Record<string, unknown>;
 };

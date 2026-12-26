@@ -258,6 +258,14 @@ export function pulseErrorMessage(error: PulseAppError): string {
       return "The quiz state changed. Please refresh and try again.";
     case "PULSE_RATE_LIMITED":
       return "Too many requests. Please wait a moment and try again.";
+    case "PULSE_QUIZ_PAUSED":
+      return "The quiz is paused. Your answer can be sent once it resumes.";
+    case "PULSE_DEADLINE_EXPIRED":
+      return "Responses for this question are closed.";
+    case "PULSE_SLIDE_CHANGED":
+      return "The question has changed. Your answer was not recorded.";
+    case "PULSE_ALREADY_SUBMITTED":
+      return "Your answer is already locked.";
     case "CONFLICT":
       return error.message;
     case "VALIDATION_ERROR": {

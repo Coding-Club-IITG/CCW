@@ -115,6 +115,13 @@ Reused key with different payload:
 | `PULSE_SNAPSHOT_REQUIRED` | 409 | Yes | Send `pulse.snapshot.request`. |
 | `PULSE_VERSION_CONFLICT` | 409 | Yes | Refresh snapshot and re-evaluate before issuing a new command. |
 | `PULSE_RATE_LIMITED` | 429 | Yes | Backoff and retry. |
+| `PULSE_QUIZ_PAUSED` | 409 | Yes | Wait for the resume, then retry with the **same** `idempotencyKey`. |
+| `PULSE_DEADLINE_EXPIRED` | 409 | No | Responses are closed; do not retry. |
+| `PULSE_SLIDE_CHANGED` | 409 | No | The question changed; request a snapshot. |
+| `PULSE_ALREADY_SUBMITTED` | 409 | No | The answer is locked; do not retry. |
+
+Answer submission (`participant.submit`, Phase 5.3) is documented in
+[`../responses/RESPONSES.md`](../responses/RESPONSES.md).
 
 ## Gap Detection With Private / Filtered Events
 
