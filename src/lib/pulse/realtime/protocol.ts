@@ -378,6 +378,20 @@ export type PulseQuizStateChangedEvent = z.infer<
   typeof pulseQuizStateChangedEventSchema
 >;
 
+/** Pulse 5.2: a timer transition (start, slide change, pause, resume, expiry, stop). */
+export const pulseTimerUpdatedEventSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("quiz.timer.updated"),
+  payload: z.strictObject({
+    status: pulseRealtimeQuizStatusSchema,
+    /** `projectTimer` output: deadlines and remaining times, never server-only state. */
+    timer: pulsePayloadObjectSchema.nullable(),
+  }),
+});
+export type PulseTimerUpdatedEvent = z.infer<
+  typeof pulseTimerUpdatedEventSchema
+>;
+
 /** Test-only counter event used to verify idempotency and single-broadcast semantics. */
 export const pulseCounterIncrementedEventSchema = z.strictObject({
   ...incrementalEventBase,
@@ -392,6 +406,7 @@ export type PulseCounterIncrementedEvent = z.infer<
 >;
 
 export const pulseIncrementalEventSchema = z.discriminatedUnion("type", [
+  pulseTimerUpdatedEventSchema,
   pulseQuizStateChangedEventSchema,
   pulseCounterIncrementedEventSchema,
 ]);

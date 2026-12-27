@@ -121,6 +121,11 @@ function reduceEvent(
       return { quiz: { status: event.payload.status } };
     case "counter.incremented":
       return { view: { ...state.view, counter: event.payload.value } };
+    case "quiz.timer.updated":
+      return {
+        quiz: { status: event.payload.status },
+        view: { ...state.view, timer: event.payload.timer },
+      };
   }
 }
 
