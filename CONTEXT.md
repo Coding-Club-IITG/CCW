@@ -333,6 +333,27 @@ keeping their visible label, with new answers. Phase 3.5 removal must therefore
 set `state.removed` and decrement `participantCount` in one transaction; a
 blocked participant is rejected (`FORBIDDEN`).
 
+### Pulse Phase 5.2: Server timers, pause and resume
+
+`src/lib/pulse/timers` holds the host-paced server clock (see `TIMERS.md`).
+Timer state lives in the live quiz state (`source.timer`). It changes only
+through 4.3's `liveState.commit`, one compare-and-swap per transition, and
+each change is published as `quiz.timer.updated`. Nothing ticks: wake-ups are
+scheduled at deadlines, and clients count down from `deadlineAt` and
+`serverTime`.
+
+- **Deadline rule:** `isBeforeDeadline(receivedAt, deadlineAt)` is half-open,
+  so an action received exactly at the deadline is late. It is the same rule
+  as 5.3's answer window.
+- **Pause:** pause and resume are presenter-only (checked through 5.1's
+  `canControl`). Pause freezes both clocks at the same server time. Repeats
+  change nothing.
+- **Expiry:** question expiry locks that question only. Overall expiry moves
+  the quiz to `interaction_locked`. Neither completes the quiz. A wake-up is
+  applied only if its slide, generation and deadline still match.
+- **For 5.3:** `commitInteraction` is the submission rule. It checks the pause,
+  slide, generation, lock and deadline in the same commit as the write.
+
 ## Database Notes
 
 The configured MongoDB deployment uses a replica set. Confirm replica-set
