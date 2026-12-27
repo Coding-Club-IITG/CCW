@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { io, type Socket } from "socket.io-client";
 import type {
   PulseAck,
@@ -165,7 +172,9 @@ export default function PulseTestHarnessClient() {
   });
 
   const stateRef = useRef(state);
-  stateRef.current = state;
+  useLayoutEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   const socketRef = useRef<Socket | null>(null);
   const seqRef = useRef(0);
@@ -207,13 +216,17 @@ export default function PulseTestHarnessClient() {
       lastVersion: snap.version,
       quizStatus: snap.quiz.status,
       counter:
-        typeof snapState.counter === "number" ? snapState.counter : prev.counter,
+        typeof snapState.counter === "number"
+          ? snapState.counter
+          : prev.counter,
       question: snapState.question ?? null,
       aggregates: snapState.aggregates ?? null,
       participants: Array.isArray(snapState.participants)
         ? snapState.participants
         : null,
-      qaEntries: Array.isArray(snapState.qaEntries) ? snapState.qaEntries : null,
+      qaEntries: Array.isArray(snapState.qaEntries)
+        ? snapState.qaEntries
+        : null,
       selfState: snapState.selfState ?? null,
       snapshotCount: prev.snapshotCount + 1,
       lastError: null,
@@ -259,7 +272,10 @@ export default function PulseTestHarnessClient() {
     });
 
     socket.on("connect_error", (err: Error & { data?: unknown }) => {
-      pushPacket("connect_error", { message: err.message, data: err.data ?? null });
+      pushPacket("connect_error", {
+        message: err.message,
+        data: err.data ?? null,
+      });
       setState((prev) => ({
         ...prev,
         connected: false,
@@ -336,11 +352,13 @@ export default function PulseTestHarnessClient() {
         ...prev,
         lastVersion: evt.version,
         quizStatus:
-          evt.type === "quiz.state.changed" && typeof payload.status === "string"
+          evt.type === "quiz.state.changed" &&
+          typeof payload.status === "string"
             ? payload.status
             : prev.quizStatus,
         counter:
-          evt.type === "counter.incremented" && typeof payload.value === "number"
+          evt.type === "counter.incremented" &&
+          typeof payload.value === "number"
             ? payload.value
             : typeof payload.counter === "number"
               ? payload.counter
@@ -360,7 +378,16 @@ export default function PulseTestHarnessClient() {
         }));
       },
     );
-  }, [actor, applySnapshot, pushPacket, quizId, requestSnapshot, socketPath, targetUrl, token]);
+  }, [
+    actor,
+    applySnapshot,
+    pushPacket,
+    quizId,
+    requestSnapshot,
+    socketPath,
+    targetUrl,
+    token,
+  ]);
 
   const disconnect = useCallback(() => {
     if (socketRef.current) {
@@ -370,7 +397,11 @@ export default function PulseTestHarnessClient() {
   }, []);
 
   const sendCommand = useCallback(
-    (opts?: { requestId?: string; idempotencyKey?: string; delta?: number }) => {
+    (opts?: {
+      requestId?: string;
+      idempotencyKey?: string;
+      delta?: number;
+    }) => {
       const socket = socketRef.current;
       if (!socket || !socket.connected) return;
       const requestId = opts?.requestId ?? requestIdInput;
@@ -423,7 +454,13 @@ export default function PulseTestHarnessClient() {
       retryLastCommand,
       requestSnapshot,
     };
-  }, [connectAndJoin, disconnect, requestSnapshot, retryLastCommand, sendCommand]);
+  }, [
+    connectAndJoin,
+    disconnect,
+    requestSnapshot,
+    retryLastCommand,
+    sendCommand,
+  ]);
 
   useEffect(() => {
     if (initialParams.autoJoin) {
@@ -438,13 +475,28 @@ export default function PulseTestHarnessClient() {
   }, [connectAndJoin, initialParams.autoJoin]);
 
   return (
-    <main style={{ padding: "1.5rem", fontFamily: "system-ui, sans-serif", maxWidth: 960, margin: "0 auto" }}>
+    <main
+      style={{
+        padding: "1.5rem",
+        fontFamily: "system-ui, sans-serif",
+        maxWidth: 960,
+        margin: "0 auto",
+      }}
+    >
       <h1>Pulse Realtime Test Harness (Non-Production)</h1>
       <p style={{ color: "#666", fontSize: 14 }}>
-        Configurable browser client for Phase 4 transport and state synchronization verification.
+        Configurable browser client for Phase 4 transport and state
+        synchronization verification.
       </p>
 
-      <section style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 16 }}>
+      <section
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(3, 1fr)",
+          gap: 12,
+          marginBottom: 16,
+        }}
+      >
         <label>
           Target Socket URL
           <input
@@ -504,7 +556,14 @@ export default function PulseTestHarnessClient() {
         </div>
       </section>
 
-      <section style={{ display: "flex", gap: 12, alignItems: "flex-end", marginBottom: 16 }}>
+      <section
+        style={{
+          display: "flex",
+          gap: 12,
+          alignItems: "flex-end",
+          marginBottom: 16,
+        }}
+      >
         <label>
           Request ID
           <input
@@ -536,30 +595,97 @@ export default function PulseTestHarnessClient() {
         <button data-testid="btn-send-command" onClick={() => sendCommand()}>
           Send Counter Command
         </button>
-        <button data-testid="btn-retry-command" onClick={() => retryLastCommand()}>
+        <button
+          data-testid="btn-retry-command"
+          onClick={() => retryLastCommand()}
+        >
           Retry Last Command
         </button>
       </section>
 
-      <section style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, padding: 12, border: "1px solid #ddd", borderRadius: 6, marginBottom: 16 }}>
-        <div><strong>Connected:</strong> <span data-testid="status-connected">{String(state.connected)}</span></div>
-        <div><strong>Joined:</strong> <span data-testid="status-joined">{String(state.joined)}</span></div>
-        <div><strong>Role:</strong> <span data-testid="status-role">{state.role ?? "none"}</span></div>
-        <div><strong>Quiz Status:</strong> <span data-testid="status-quiz">{state.quizStatus ?? "none"}</span></div>
-        <div><strong>Version:</strong> <span data-testid="state-version">{state.lastVersion}</span></div>
-        <div><strong>Counter:</strong> <span data-testid="state-counter">{state.counter}</span></div>
-        <div><strong>Acks (Replayed):</strong> <span data-testid="state-acks">{state.ackCount} ({state.replayedAckCount})</span></div>
-        <div><strong>Access Ended:</strong> <span data-testid="status-access-ended">{String(state.accessEnded)}</span></div>
-        <div><strong>Last Error:</strong> <span data-testid="status-last-error">{state.lastError ?? "none"}</span></div>
-        <div><strong>Snapshots:</strong> <span data-testid="state-snapshots">{state.snapshotCount}</span></div>
-        <div><strong>Dupes Ignored:</strong> <span data-testid="state-dupes">{state.duplicateEventsIgnored}</span></div>
-        <div><strong>Gap Recoveries:</strong> <span data-testid="state-gaps">{state.gapDetections}</span></div>
+      <section
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(4, 1fr)",
+          gap: 12,
+          padding: 12,
+          border: "1px solid #ddd",
+          borderRadius: 6,
+          marginBottom: 16,
+        }}
+      >
+        <div>
+          <strong>Connected:</strong>{" "}
+          <span data-testid="status-connected">{String(state.connected)}</span>
+        </div>
+        <div>
+          <strong>Joined:</strong>{" "}
+          <span data-testid="status-joined">{String(state.joined)}</span>
+        </div>
+        <div>
+          <strong>Role:</strong>{" "}
+          <span data-testid="status-role">{state.role ?? "none"}</span>
+        </div>
+        <div>
+          <strong>Quiz Status:</strong>{" "}
+          <span data-testid="status-quiz">{state.quizStatus ?? "none"}</span>
+        </div>
+        <div>
+          <strong>Version:</strong>{" "}
+          <span data-testid="state-version">{state.lastVersion}</span>
+        </div>
+        <div>
+          <strong>Counter:</strong>{" "}
+          <span data-testid="state-counter">{state.counter}</span>
+        </div>
+        <div>
+          <strong>Acks (Replayed):</strong>{" "}
+          <span data-testid="state-acks">
+            {state.ackCount} ({state.replayedAckCount})
+          </span>
+        </div>
+        <div>
+          <strong>Access Ended:</strong>{" "}
+          <span data-testid="status-access-ended">
+            {String(state.accessEnded)}
+          </span>
+        </div>
+        <div>
+          <strong>Last Error:</strong>{" "}
+          <span data-testid="status-last-error">
+            {state.lastError ?? "none"}
+          </span>
+        </div>
+        <div>
+          <strong>Snapshots:</strong>{" "}
+          <span data-testid="state-snapshots">{state.snapshotCount}</span>
+        </div>
+        <div>
+          <strong>Dupes Ignored:</strong>{" "}
+          <span data-testid="state-dupes">{state.duplicateEventsIgnored}</span>
+        </div>
+        <div>
+          <strong>Gap Recoveries:</strong>{" "}
+          <span data-testid="state-gaps">{state.gapDetections}</span>
+        </div>
       </section>
 
-      <section style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+      <section
+        style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}
+      >
         <div>
           <h2>Projected State (UI)</h2>
-          <pre data-testid="projected-state-json" style={{ background: "#f7f7f7", padding: 12, borderRadius: 6, overflow: "auto", maxHeight: 320, fontSize: 12 }}>
+          <pre
+            data-testid="projected-state-json"
+            style={{
+              background: "#f7f7f7",
+              padding: 12,
+              borderRadius: 6,
+              overflow: "auto",
+              maxHeight: 320,
+              fontSize: 12,
+            }}
+          >
             {JSON.stringify(
               {
                 question: state.question,
@@ -575,7 +701,17 @@ export default function PulseTestHarnessClient() {
         </div>
         <div>
           <h2>Packet Log ({state.packets.length})</h2>
-          <pre data-testid="packet-log-json" style={{ background: "#f7f7f7", padding: 12, borderRadius: 6, overflow: "auto", maxHeight: 320, fontSize: 12 }}>
+          <pre
+            data-testid="packet-log-json"
+            style={{
+              background: "#f7f7f7",
+              padding: 12,
+              borderRadius: 6,
+              overflow: "auto",
+              maxHeight: 320,
+              fontSize: 12,
+            }}
+          >
             {JSON.stringify(redactPacket(state.packets.slice(-25)), null, 2)}
           </pre>
         </div>
