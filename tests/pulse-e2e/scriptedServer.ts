@@ -1,6 +1,10 @@
 import "./envShim";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { createClient as createRedisClient } from "redis";
 
@@ -40,7 +44,13 @@ function createInMemoryIdempotencyStore(): PulseIdempotencyStore {
   const records = new Map<string, PulseIdempotencyRecord>();
 
   return {
-    async reserveOrGet({ key, payloadHash, ownerToken, nowMs, leaseExpiresAt }) {
+    async reserveOrGet({
+      key,
+      payloadHash,
+      ownerToken,
+      nowMs,
+      leaseExpiresAt,
+    }) {
       const existing = records.get(key);
       if (!existing) {
         records.set(key, {
@@ -55,9 +65,12 @@ function createInMemoryIdempotencyStore(): PulseIdempotencyStore {
       if (existing.payloadHash !== payloadHash) {
         return { state: "conflict" };
       }
-      if (existing.status === "completed") return { state: "completed", record: existing };
-      if (existing.status === "failed") return { state: "failed", record: existing };
-      if (existing.status === "uncertain") return { state: "uncertain", record: existing };
+      if (existing.status === "completed")
+        return { state: "completed", record: existing };
+      if (existing.status === "failed")
+        return { state: "failed", record: existing };
+      if (existing.status === "uncertain")
+        return { state: "uncertain", record: existing };
       if (existing.leaseExpiresAt <= nowMs) {
         return { state: "pending_expired", record: existing };
       }
@@ -66,23 +79,47 @@ function createInMemoryIdempotencyStore(): PulseIdempotencyStore {
     async get(key) {
       return records.get(key) ?? null;
     },
-    async complete({ key, ownerToken, payloadHash, outcome, completedAt, allowReconcile }) {
+    async complete({
+      key,
+      ownerToken,
+      payloadHash,
+      outcome,
+      completedAt,
+      allowReconcile,
+    }) {
       const existing = records.get(key);
       if (!existing) return false;
       if (existing.payloadHash !== payloadHash) return false;
-      if (existing.status === "pending" && (existing.ownerToken === ownerToken || allowReconcile)) {
-        records.set(key, { status: "completed", payloadHash, outcome, completedAt });
+      if (
+        existing.status === "pending" &&
+        (existing.ownerToken === ownerToken || allowReconcile)
+      ) {
+        records.set(key, {
+          status: "completed",
+          payloadHash,
+          outcome,
+          completedAt,
+        });
         return true;
       }
       if (existing.status === "uncertain" && allowReconcile) {
-        records.set(key, { status: "completed", payloadHash, outcome, completedAt });
+        records.set(key, {
+          status: "completed",
+          payloadHash,
+          outcome,
+          completedAt,
+        });
         return true;
       }
       return false;
     },
     async fail({ key, ownerToken, payloadHash, error, completedAt }) {
       const existing = records.get(key);
-      if (!existing || existing.status !== "pending" || existing.ownerToken !== ownerToken) {
+      if (
+        !existing ||
+        existing.status !== "pending" ||
+        existing.ownerToken !== ownerToken
+      ) {
         return false;
       }
       records.set(key, { status: "failed", payloadHash, error, completedAt });
@@ -90,7 +127,11 @@ function createInMemoryIdempotencyStore(): PulseIdempotencyStore {
     },
     async markUncertain({ key, ownerToken, payloadHash, updatedAt }) {
       const existing = records.get(key);
-      if (!existing || existing.status !== "pending" || existing.ownerToken !== ownerToken) {
+      if (
+        !existing ||
+        existing.status !== "pending" ||
+        existing.ownerToken !== ownerToken
+      ) {
         return false;
       }
       records.set(key, { status: "uncertain", payloadHash, updatedAt });
@@ -98,7 +139,11 @@ function createInMemoryIdempotencyStore(): PulseIdempotencyStore {
     },
     async release({ key, ownerToken }) {
       const existing = records.get(key);
-      if (!existing || existing.status !== "pending" || existing.ownerToken !== ownerToken) {
+      if (
+        !existing ||
+        existing.status !== "pending" ||
+        existing.ownerToken !== ownerToken
+      ) {
         return false;
       }
       records.delete(key);
@@ -117,7 +162,9 @@ function signGuestToken(quizId: string, participantId: string): string {
     iat: nowSec,
     exp: nowSec + 8 * 60 * 60,
   };
-  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString(
+    "base64url",
+  );
   const sig = createHmac("sha256", SCRIPTED_GUEST_SECRET)
     .update(encoded)
     .digest("base64url");
@@ -147,7 +194,9 @@ function verifyGuestToken(
     return { ok: false };
   }
   try {
-    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as {
+    const parsed = JSON.parse(
+      Buffer.from(encoded, "base64url").toString("utf8"),
+    ) as {
       kind?: string;
       quizId?: string;
       participantId?: string;
@@ -162,7 +211,11 @@ function verifyGuestToken(
     ) {
       return { ok: false };
     }
-    return { ok: true, quizId: parsed.quizId, participantId: parsed.participantId };
+    return {
+      ok: true,
+      quizId: parsed.quizId,
+      participantId: parsed.participantId,
+    };
   } catch {
     return { ok: false };
   }
@@ -572,7 +625,9 @@ function buildStandaloneHarnessHtml(): string {
 </html>`;
 }
 
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJsonBody(
+  req: IncomingMessage,
+): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
@@ -614,8 +669,12 @@ export async function startScriptedPulseServer(
     intentionalStaleState: false,
   };
 
-  let redisClient: { ping: () => Promise<string>; quit: () => Promise<void> } | null = null;
-  let idempotencyStore: PulseIdempotencyStore = createInMemoryIdempotencyStore();
+  let redisClient: {
+    ping: () => Promise<string>;
+    quit: () => Promise<void>;
+  } | null = null;
+  let idempotencyStore: PulseIdempotencyStore =
+    createInMemoryIdempotencyStore();
 
   if (options.redisUrl) {
     try {
@@ -626,13 +685,15 @@ export async function startScriptedPulseServer(
         ping: () => Promise<string>;
         quit: () => Promise<void>;
       };
-      idempotencyStore = createRedisIdempotencyStore();
+      idempotencyStore = createRedisIdempotencyStore({ client });
     } catch {
       redisClient = null;
     }
   }
 
   let serverHandle: PulseSocketServerHandle | null = null;
+
+  let broadcastFault: "skip" | "duplicate" | undefined;
 
   const makeCounterService = () =>
     createTestCounterService({
@@ -668,11 +729,6 @@ export async function startScriptedPulseServer(
           quiz.serverTime = event.serverTime;
         }
 
-        if (faults.skipNextBroadcast) {
-          faults.skipNextBroadcast = false;
-          return;
-        }
-
         const sourceEvent: PulseSourceEvent = {
           eventId: event.eventId,
           quizId: event.quizId,
@@ -683,16 +739,30 @@ export async function startScriptedPulseServer(
           payload: event.payload,
         };
 
-        serverHandle?.deliverEvent(sourceEvent);
-
-        if (faults.duplicateNextBroadcast) {
+        // Inject packet loss or duplication after projection so the server
+        // advances its stream once while the client sees zero or two copies.
+        if (faults.skipNextBroadcast) {
+          faults.skipNextBroadcast = false;
+          broadcastFault = "skip";
+        } else if (faults.duplicateNextBroadcast) {
           faults.duplicateNextBroadcast = false;
+          broadcastFault = "duplicate";
+        }
+        try {
           serverHandle?.deliverEvent(sourceEvent);
+        } finally {
+          broadcastFault = undefined;
         }
 
-        if (faults.intentionalCrossRoomLeak && event.quizId === PULSE_TEST_QUIZ_A) {
-          for (const socket of serverHandle?.io.sockets.sockets.values() ?? []) {
-            if ((socket.data as { quizId?: string }).quizId === PULSE_TEST_QUIZ_B) {
+        if (
+          faults.intentionalCrossRoomLeak &&
+          event.quizId === PULSE_TEST_QUIZ_A
+        ) {
+          for (const socket of serverHandle?.io.sockets.sockets.values() ??
+            []) {
+            if (
+              (socket.data as { quizId?: string }).quizId === PULSE_TEST_QUIZ_B
+            ) {
               socket.emit("pulse.event", sourceEvent);
             }
           }
@@ -930,7 +1000,8 @@ export async function startScriptedPulseServer(
     if (req.method === "POST" && reqUrl.pathname === "/__test/revoke") {
       const body = await readJsonBody(req);
       const quizId = String(body.quizId ?? PULSE_TEST_QUIZ_A);
-      const actorKind = (body.actorKind as PulseVerifiedActor["kind"]) ?? "participant";
+      const actorKind =
+        (body.actorKind as PulseVerifiedActor["kind"]) ?? "participant";
       const actorId = String(body.actorId ?? "P1");
       revokedActors.add(`${quizId}:${actorId}`);
       const revoked = await serverHandle!.revokeUserAccess(quizId, {
@@ -996,7 +1067,12 @@ export async function startScriptedPulseServer(
         ok: true,
         environment: "scripted",
         quiz: quiz
-          ? { quizId: quiz.quizId, version: quiz.version, counter: quiz.counter, status: quiz.status }
+          ? {
+              quizId: quiz.quizId,
+              version: quiz.version,
+              counter: quiz.counter,
+              status: quiz.status,
+            }
           : null,
         mutationCount: counterService.getMutationCount(),
         connectedSockets: serverHandle?.io.sockets.sockets.size ?? 0,
@@ -1055,6 +1131,10 @@ export async function startScriptedPulseServer(
       ) {
         faults.dropNextAck = false;
         return true;
+      }
+      if (event === "pulse.event") {
+        if (broadcastFault === "skip") return true;
+        if (broadcastFault === "duplicate") origEmit(event, ...args);
       }
       return origEmit(event, ...args);
     }) as typeof socket.emit;
