@@ -265,7 +265,7 @@ export default function PulseDeckEditor({
                 draft.delivery.mode === "host-paced" &&
                 draft.settings.timer.perQuestionEnabled
               }
-              quizScoringMode={draft.settings.scoring.mode}
+              quizScoring={draft.settings.scoring}
               stashedTypes={stashedTypes}
               errors={
                 selectedIndex >= 0 && saveState.state === "error"

@@ -1,8 +1,4 @@
-import {
-  PULSE_DEFAULT_MCQ_POINTS,
-  PULSE_SLIDE_TYPES,
-  type PulseSlideType,
-} from "@/lib/pulse/constants";
+import { PULSE_SLIDE_TYPES, type PulseSlideType } from "@/lib/pulse/constants";
 import { normalizeSlideOrder, type PulseSlide } from "@/lib/pulse/deckSchemas";
 
 // Pure, immutable deck operations used by the editor. Inputs are never mutated and no
@@ -56,7 +52,6 @@ export function defaultSlideContent(
       correctOptions: [],
       multipleAnswers: false,
       poll: false,
-      points: PULSE_DEFAULT_MCQ_POINTS,
       timerSeconds: null,
     };
   }

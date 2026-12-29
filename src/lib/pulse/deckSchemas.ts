@@ -43,6 +43,26 @@ export const pulseInfoSlideSchema = z.strictObject({
     }),
 });
 
+const points = z.number().int().min(1).max(LIMITS.maxQuestionPoints);
+const scoringOptions = {
+  penalty: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(Number.MAX_SAFE_INTEGER / 100)
+    .optional(),
+  partialCredit: z.boolean().optional(),
+  minimumSpeedFactor: z
+    .number()
+    .min(0)
+    .max(1)
+    .refine(
+      (value) => Math.round(value * 10_000) / 10_000 === value,
+      "Use at most four decimal places.",
+    )
+    .optional(),
+};
+
 export const pulseMcqContentSchema = z
   .strictObject({
     text: text("Question"),
@@ -52,15 +72,8 @@ export const pulseMcqContentSchema = z
     correctOptions: z.array(z.number().int()),
     multipleAnswers: z.boolean().default(false),
     poll: z.boolean().default(false),
-    points: z
-      .number()
-      .int()
-      .min(1, "Points must be at least 1.")
-      .max(
-        LIMITS.maxQuestionPoints,
-        `Points can be at most ${LIMITS.maxQuestionPoints}.`,
-      )
-      .default(PULSE_DEFAULT_MCQ_POINTS),
+    points: points.optional(),
+    ...scoringOptions,
     /** Optional per-question scoring mode override (null/omitted inherits quiz default). */
     scoringMode: z.enum(PULSE_SCORING_MODES).nullable().optional(),
     /** Only meaningful in host-paced mode (checked at deck level). */
@@ -99,7 +112,12 @@ export const pulseMcqContentSchema = z
     if (content.poll) {
       if (correct.length)
         issue(["correctOptions"], "A poll has no correct answer.");
-      if (content.scoringMode)
+      if (
+        content.scoringMode ||
+        content.penalty !== undefined ||
+        content.partialCredit !== undefined ||
+        content.minimumSpeedFactor !== undefined
+      )
         issue(
           ["scoringMode"],
           "A poll is not scored and cannot use a scoring override.",
@@ -180,10 +198,17 @@ export const pulseSettingsSchema = z.strictObject({
       perQuestionEnabled: z.boolean().default(true),
     })
     .prefault({}),
-  // Quiz-wide scoring mode. `prefault` keeps Phase 2 documents without it readable.
   scoring: z
     .strictObject({
       mode: z.enum(PULSE_SCORING_MODES).default(PULSE_DEFAULT_SCORING_MODE),
+      defaultPoints: points.optional(),
+      ...scoringOptions,
+      scoreFloor: z
+        .number()
+        .int()
+        .min(-Number.MAX_SAFE_INTEGER / 100)
+        .max(Number.MAX_SAFE_INTEGER / 100)
+        .optional(),
     })
     .prefault({}),
   reveal: z
@@ -573,7 +598,11 @@ const asBool = (value: unknown) => value === true;
  * `content`, so missing values become empty defaults instead of failing the load; the
  * editor then reports what the host must fill in. The result is not guaranteed valid.
  */
-export function readStoredSlide(stored: object, fallbackOrder = 0): PulseSlide {
+export function readStoredSlide(
+  stored: object,
+  fallbackOrder = 0,
+  defaultPoints = PULSE_DEFAULT_MCQ_POINTS,
+): PulseSlide {
   const raw = stored as Record<string, unknown>;
   const content = asRecord(raw.content);
   const slideId = asString(raw.slideId);
@@ -602,9 +631,16 @@ export function readStoredSlide(stored: object, fallbackOrder = 0): PulseSlide {
         multipleAnswers: asBool(content.multipleAnswers),
         poll: asBool(content.poll),
         points:
-          typeof content.points === "number"
-            ? content.points
-            : PULSE_DEFAULT_MCQ_POINTS,
+          typeof content.points === "number" ? content.points : defaultPoints,
+        ...(typeof content.penalty === "number"
+          ? { penalty: content.penalty }
+          : {}),
+        ...(typeof content.partialCredit === "boolean"
+          ? { partialCredit: content.partialCredit }
+          : {}),
+        ...(typeof content.minimumSpeedFactor === "number"
+          ? { minimumSpeedFactor: content.minimumSpeedFactor }
+          : {}),
         ...(scoringMode !== undefined ? { scoringMode } : {}),
         timerSeconds:
           typeof content.timerSeconds === "number"
@@ -658,8 +694,11 @@ export function hasUnsupportedSlides(
 
 export function readStoredSlides(
   raw: readonly object[] | undefined | null,
+  defaultPoints?: number,
 ): PulseSlide[] {
   return normalizeSlideOrder(
-    (raw ?? []).map((slide, index) => readStoredSlide(slide, index)),
+    (raw ?? []).map((slide, index) =>
+      readStoredSlide(slide, index, defaultPoints),
+    ),
   );
 }

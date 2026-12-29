@@ -242,11 +242,12 @@ All rules live in `deckSchemas.ts` and are shared by the API, the model and the 
 which checks a draft with the same rules before sending a save. Errors are
 `VALIDATION_ERROR` with field paths (`slides.2.content.points`, `settings.timer.overallEnabled`).
 
-- **Scoring (maintainer decisions):** each MCQ has `points` (1–100). There is no
-  negative marking: a wrong answer, no answer, and any poll answer score 0, so scores
-  are never negative. `time_based` scoring (100% falling linearly to 50% at the
-  deadline) is host-paced only, needs per-question timers, and needs a timer on every
-  scored question. Answers are all-or-nothing (exact set of correct options).
+- **Scoring:** MCQs use `points` (1–100), then `settings.scoring.defaultPoints`,
+  then 100. Host-paced scoring supports optional `penalty` (whole points),
+  `partialCredit` and `minimumSpeedFactor` at quiz and slide level. Legacy defaults
+  are zero penalty, exact match and a 50% minimum. A quiz may set a cumulative
+  `scoreFloor`. Unanswered questions and polls score zero. `time_based` scoring
+  requires a timer on every scored question.
 - **Timers:** per-question timers are host-paced only (5–3600 s, at most the overall
   timer). Participant-paced quizzes must use the overall timer (1–86 400 s).
 - **Randomization:** host-paced quizzes shuffle once per room (so a shared screen and

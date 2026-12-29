@@ -1,10 +1,173 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  scoreResponse,
   isCorrectAnswer,
   scoreMcqAnswer,
   timeBasedScore,
 } from "@/lib/pulse/scoring";
+import {
+  pulseMcqContentSchema,
+  pulseSettingsSchema,
+} from "@/lib/pulse/deckSchemas";
+
+describe("versioned scoring", () => {
+  const quiz = pulseSettingsSchema.parse({
+    scoring: { penalty: 10, partialCredit: true, defaultPoints: 100 },
+  }).scoring;
+  const question = pulseMcqContentSchema.parse({
+    text: "Pick two",
+    options: ["A", "B", "C", "D"],
+    correctOptions: [0, 2],
+    multipleAnswers: true,
+  });
+  const timing = { questionDurationMs: 20_000, remainingActiveMs: 10_000 };
+  const timed = { ...quiz, mode: "time_based" as const };
+  it.each([
+    [[0, 2], 10000],
+    [[0], 5000],
+    [[0, 1], 4000],
+    [[0, 1, 2], 9000],
+    [[1, 3], -2000],
+    [[], 0],
+  ] as const)(
+    "scores fixed selections %j in hundredths",
+    (selectedOptions, expected) => {
+      expect(
+        scoreResponse(quiz, question, { selectedOptions }).scoreCents,
+      ).toBe(expected);
+    },
+  );
+  it("weights credit before penalties and reproduces the result", () => {
+    const answer = { selectedOptions: [0, 1], ...timing };
+    const result = scoreResponse(timed, question, answer);
+    expect(result).toEqual({
+      scoringVersion: "v1",
+      earnedCreditCents: 3750,
+      penaltyCents: 1000,
+      scoreCents: 2750,
+      correct: false,
+    });
+    expect(scoreResponse(timed, question, answer)).toEqual(result);
+    expect(
+      scoreResponse(timed, question, { ...answer, selectedOptions: [2, 0] })
+        .scoreCents,
+    ).toBe(7500);
+  });
+  it("uses only remaining active time regardless of pauses", () => {
+    const answer = {
+      selectedOptions: [0, 2],
+      questionDurationMs: 20_000,
+      remainingActiveMs: 12_000,
+    };
+    const paused = { ...answer, submittedAt: 38_000 };
+    expect(scoreResponse(timed, question, paused)).toEqual(
+      scoreResponse(timed, question, answer),
+    );
+    expect(scoreResponse(timed, question, paused).scoreCents).toBe(8000);
+  });
+  it("resolves overrides, including false and zero, and charges a single exact-match penalty", () => {
+    const answer = { selectedOptions: [0] };
+    expect(
+      scoreResponse(
+        timed,
+        { ...question, scoringMode: "full", partialCredit: false },
+        answer,
+      ).scoreCents,
+    ).toBe(-1000);
+    expect(
+      scoreResponse(
+        quiz,
+        { ...question, penalty: 0, partialCredit: false },
+        answer,
+      ).scoreCents,
+    ).toBe(0);
+    expect(
+      scoreResponse(quiz, { ...question, points: 30 }, answer).scoreCents,
+    ).toBe(1500);
+    const single = { ...question, correctOptions: [1], multipleAnswers: false };
+    expect(scoreResponse(quiz, single, answer).scoreCents).toBe(-1000);
+    expect(
+      scoreResponse(quiz, single, { selectedOptions: [1] }).scoreCents,
+    ).toBe(10000);
+  });
+  it.each([
+    [0, 0],
+    [0.5, 5000],
+    [1, 10000],
+  ])(
+    "honors a minimum factor of %s at the deadline",
+    (minimumSpeedFactor, expected) => {
+      expect(
+        scoreResponse(
+          timed,
+          { ...question, minimumSpeedFactor },
+          { ...timing, remainingActiveMs: 0, selectedOptions: [0, 2] },
+        ).scoreCents,
+      ).toBe(expected);
+    },
+  );
+  it("rounds half up once, including repeating fractions", () => {
+    const answer = { selectedOptions: [0], ...timing };
+    expect(
+      scoreResponse(
+        timed,
+        { ...question, points: 1, correctOptions: [0, 1] },
+        answer,
+      ).scoreCents,
+    ).toBe(38);
+    expect(
+      scoreResponse(
+        timed,
+        {
+          ...question,
+          points: 1,
+          correctOptions: [0, 1, 2],
+          minimumSpeedFactor: 0,
+        },
+        answer,
+      ).scoreCents,
+    ).toBe(17);
+  });
+  it("ignores timing and penalties on polls", () => {
+    expect(
+      scoreResponse(
+        timed,
+        { ...question, poll: true, correctOptions: [] },
+        { selectedOptions: [0] },
+      ).scoreCents,
+    ).toBe(0);
+  });
+  it.each([
+    {},
+    { questionDurationMs: 0 },
+    { questionDurationMs: -1 },
+    { remainingActiveMs: -1 },
+    { remainingActiveMs: 20_001 },
+    { remainingActiveMs: NaN },
+    { remainingActiveMs: null },
+  ])("rejects invalid speed timing %o", (invalid) => {
+    const answer = {
+      selectedOptions: [0],
+      ...(Object.keys(invalid).length ? timing : {}),
+      ...invalid,
+    };
+    expect(() => scoreResponse(timed, question, answer)).toThrow(/timing/);
+  });
+  it("rejects duplicate, invalid and out-of-range selections and empty keys", () => {
+    for (const selectedOptions of [[0, 0], [-1], [0.1], [4]])
+      expect(() =>
+        scoreResponse(quiz, question, { selectedOptions }),
+      ).toThrow();
+    expect(() =>
+      scoreResponse(
+        quiz,
+        { ...question, correctOptions: [] },
+        { selectedOptions: [1] },
+      ),
+    ).toThrow();
+  });
+});
 
 const content = (over: object = {}) => ({
   correctOptions: [1],
