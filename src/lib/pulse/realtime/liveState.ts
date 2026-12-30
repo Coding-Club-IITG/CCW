@@ -27,7 +27,7 @@ import {
   type PulseVerifiedActor,
 } from "./protocol";
 
-async function liveRedis() {
+export async function liveRedis() {
   const { client, signal } = await getRedisWithTimeout(
     PULSE_IDEMPOTENCY_DEFAULTS.redisTimeoutMs,
   );
@@ -249,13 +249,24 @@ export function createPulseLiveState(options: {
     quizId: string,
     chart: PulseChart,
     entries: readonly Contribution[],
+    final?: { floorCents: number | null },
   ) {
     return serialize(quizId, async () => {
       const redis = await liveRedis();
       try {
         const result = (await redis.eval(APPLY_RESULTS, {
-          keys: [stateKey(quizId), resultKey(quizId, chart.slideId)],
-          arguments: [JSON.stringify(chart), JSON.stringify(entries)],
+          keys: [
+            stateKey(quizId),
+            resultKey(quizId, chart.slideId),
+            leaderboardKey(quizId),
+            root(quizId) + ":totals",
+          ],
+          arguments: [
+            JSON.stringify(chart),
+            JSON.stringify(entries.map((entry) => JSON.stringify(entry))),
+            final ? "1" : "0",
+            String(final?.floorCents ?? ""),
+          ],
         })) as [number, string] | null;
         if (!result) return false;
         const [version, payload] = result;
@@ -276,8 +287,23 @@ export function createPulseLiveState(options: {
     });
   }
 
+  const leaderboardKey = (quizId: string) => root(quizId) + ":leaderboard";
   const resultKey = (quizId: string, slideId: string) =>
     root(quizId) + ":aggregates:" + pulseIdSchema.parse(slideId);
+  async function readScore(
+    quizId: string,
+    slideId: string,
+    participantId: string,
+  ) {
+    const redis = await liveRedis();
+    const raw = await redis.hGet(
+      resultKey(quizId, slideId),
+      "p:" + pulseIdSchema.parse(participantId),
+    );
+    if (!raw) return null;
+    const { revision, score } = JSON.parse(raw) as Contribution;
+    return score ? { revision, ...score } : null;
+  }
   async function readChart(quizId: string, slideId: string) {
     const redis = await liveRedis();
     const raw = await redis.hGet(resultKey(quizId, slideId), "chart");
@@ -290,6 +316,8 @@ export function createPulseLiveState(options: {
     commit,
     reconcile,
     commitResults,
+    readScore,
+    leaderboardKey,
     readChart,
   };
 }

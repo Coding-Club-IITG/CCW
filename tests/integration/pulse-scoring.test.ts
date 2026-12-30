@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createPulseAggregates } from "@/lib/pulse/aggregates";
+import { createPulseScoring } from "@/lib/pulse/aggregates";
+import { createPulseLeaderboard } from "@/lib/pulse/leaderboard";
 import {
   defaultPulseConfig,
   pulseCompleteDeckSchema,
@@ -36,7 +37,35 @@ const deck = pulseCompleteDeckSchema.parse({
   ],
   settings: { scoring: { penalty: 10, partialCredit: true } },
 });
-const service = createPulseAggregates(live, () => deck.slides);
+const service = createPulseScoring(live, () => deck);
+const leaderboard = createPulseLeaderboard(live);
+const answer = (
+  participantId: string,
+  selectedOptions: number[],
+  revision = 1,
+  quizId = "A",
+  slideId = "q1",
+) => ({
+  participantId,
+  selectedOptions,
+  revision,
+  quizId,
+  slideId,
+  questionDurationMs: null,
+  remainingActiveMs: null,
+});
+const close = (
+  responses: ReturnType<typeof answer>[],
+  quizId = "A",
+  slideId = "q1",
+  scorer = service,
+) =>
+  scorer.scoreFinalResponses({
+    handoffId: quizId + ":" + slideId,
+    quizId,
+    slideId,
+    responses,
+  });
 const change = (
   participantId: string,
   revision: number,
@@ -135,5 +164,153 @@ describe("live chart counts", () => {
     await expect(change("p1", 1, [1], "missing")).rejects.toThrow();
     expect(deliverEvent).not.toHaveBeenCalled();
     expect(await live.loadQuizState("A")).toMatchObject({ version: 0 });
+  });
+});
+
+describe("locked scores and rankings", () => {
+  it("accepts a reordered exact match for the same revision and rejects a conflicting final selection", async () => {
+    await change("p1", 1, [2, 0]);
+    await expect(close([answer("p1", [1])])).rejects.toThrow(/Conflicting/);
+    expect(await leaderboard.top("A")).toEqual([]);
+    await close([answer("p1", [0, 2])]);
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      rank: 1,
+      score: 100,
+    });
+  });
+  it("keeps the leaderboard across slide changes while isolating charts", async () => {
+    await close([answer("p1", [0, 2])]);
+    const second = {
+      ...deck,
+      slides: deck.slides.map((s) =>
+        s.slideId === "q2" ? { ...deck.slides[0], slideId: "q2" } : s,
+      ),
+    };
+    const scorer = createPulseScoring(live, () => second);
+    await live.commit(
+      {
+        quizId: "A",
+        actor: { kind: "host", id: "H", role: "owner" },
+        command: "presenter.navigate",
+        requestId: "r",
+        idempotencyKey: "nav",
+        payload: {},
+      },
+      () => ({
+        patch: { activeSlideId: "q2" },
+        event: {
+          type: "quiz.state.changed",
+          audience: "base",
+          payload: { status: "live" },
+        },
+      }),
+    );
+    expect((await live.loadQuizState("A"))?.aggregates).toBeUndefined();
+    await close([answer("p1", [1, 3], 1, "A", "q2")], "A", "q2", scorer);
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      rank: 1,
+      score: 80,
+    });
+    expect(await scorer.readChart("A", "q1")).toMatchObject({
+      correctCount: 1,
+    });
+    expect(await scorer.readChart("A", "q2")).toMatchObject({
+      correctCount: 0,
+    });
+  });
+  it("scores the live revision once, repairs a missed chart change and preserves the breakdown", async () => {
+    await change("p1", 1, [0, 1]);
+    const responses = [answer("p1", [0, 1]), answer("p2", [0, 2])];
+    expect(await leaderboard.top("A")).toEqual([]);
+    await Promise.all([close(responses), close(responses)]);
+    expect(await live.readScore("A", "q1", "p1")).toEqual({
+      revision: 1,
+      scoringVersion: "v1",
+      correct: false,
+      earnedCreditCents: 5000,
+      penaltyCents: 1000,
+      scoreCents: 4000,
+    });
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      rank: 2,
+      score: 40,
+    });
+    expect(await service.readChart("A", "q1")).toMatchObject({
+      participantCount: 2,
+      correctCount: 1,
+    });
+    expect(await change("p1", 2, [0, 2])).toBe(false);
+    expect(deliverEvent).toHaveBeenCalledTimes(2);
+  });
+  it("applies the 30 to 80 correction once and ignores a late lower revision", async () => {
+    const previous = answer("p1", [0, 1, 3]);
+    const edited = answer("p1", [0, 1, 2, 3], 2);
+    await close([previous]);
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      rank: 1,
+      score: 30,
+    });
+    await Promise.all([close([edited]), close([edited]), close([previous])]);
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      rank: 1,
+      score: 80,
+    });
+    expect(await service.readChart("A", "q1")).toMatchObject({
+      participantCount: 1,
+      optionCounts: { 0: 1, 1: 1, 2: 1, 3: 1 },
+    });
+    expect(deliverEvent).toHaveBeenCalledTimes(2);
+  });
+  it("ranks ties by strictly greater scores, preserves negatives, and isolates quizzes", async () => {
+    await close([
+      answer("p1", [0, 2]),
+      answer("p2", [0]),
+      answer("p3", [2]),
+      answer("p4", [1, 3]),
+    ]);
+    expect((await leaderboard.top("A")).map((r) => r.rank)).toEqual([
+      1, 2, 2, 4,
+    ]);
+    expect(await leaderboard.standing("A", "p4")).toEqual({
+      score: -20,
+      rank: 4,
+    });
+    expect(await leaderboard.standing("A", "p2")).toEqual({
+      score: 50,
+      rank: 2,
+    });
+    expect(await leaderboard.top("A", 2)).toHaveLength(2);
+    expect(await leaderboard.standing("B", "p1")).toBeNull();
+    await close([answer("p1", [0], 1, "B", "q2")], "B", "q2");
+    expect(await leaderboard.top("B")).toEqual([]);
+  });
+  it("applies a cumulative floor without losing the underlying negative contribution", async () => {
+    const scorer = createPulseScoring(live, () => ({
+      ...deck,
+      settings: {
+        ...deck.settings,
+        scoring: { ...deck.settings.scoring, scoreFloor: 0 },
+      },
+    }));
+    await close([answer("p1", [1, 3])], "A", "q1", scorer);
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      score: 0,
+      rank: 1,
+    });
+    await close([answer("p1", [0], 2)], "A", "q1", scorer);
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      score: 50,
+      rank: 1,
+    });
+  });
+  it("rejects invalid batches before writing any score", async () => {
+    await expect(
+      close([answer("p1", [0]), answer("p2", [1], 1, "B")]),
+    ).rejects.toThrow();
+    await expect(
+      close([answer("p1", [0]), answer("p1", [1])]),
+    ).rejects.toThrow();
+    expect(await leaderboard.top("A")).toEqual([]);
+    expect(deliverEvent).not.toHaveBeenCalled();
   });
 });
