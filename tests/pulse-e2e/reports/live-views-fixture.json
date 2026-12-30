@@ -1,0 +1,49 @@
+{
+  "suite": "pulse-5.5-live-views",
+  "environment": "fixture",
+  "passed": true,
+  "checks": [
+    {
+      "name": "example-timed-mcq",
+      "expected": "host, projector and two participants: submit, unsent selection, pause, reconnect, resume, close, reveal",
+      "passed": true,
+      "detail": "accepted answer restored after reconnect; unsent selection earned 0; all views agree after reveal",
+      "durationMs": 9059
+    },
+    {
+      "name": "lost-reply-recorded-once",
+      "expected": "after a lost acknowledgement the answer is confirmed from server state and recorded once",
+      "passed": true,
+      "detail": "accepted from the server's state; host counts one answer",
+      "durationMs": 837
+    },
+    {
+      "name": "slide-change-clears-drafts",
+      "expected": "a draft on one slide does not follow the participant to the next",
+      "passed": true,
+      "detail": "new slide starts empty with checkboxes",
+      "durationMs": 1946
+    },
+    {
+      "name": "handoff-and-loss-of-control",
+      "expected": "after a hand-off the former presenter's controls are disabled",
+      "passed": true,
+      "detail": "controls disabled; claim blocked while Ravi presents",
+      "durationMs": 1140
+    },
+    {
+      "name": "keyboard-answer",
+      "expected": "a participant can answer with the keyboard alone",
+      "passed": true,
+      "detail": "arrow keys select, Enter submits",
+      "durationMs": 724
+    },
+    {
+      "name": "screenshots",
+      "expected": "phone and projector screenshots",
+      "passed": true,
+      "detail": "lobby-projector.png, live-question-projector.png, revealed-projector.png, completed-projector.png, live-question-participant-b.png, live-question-participant-b-answer-controller.png, paused-participant-a.png, locked-participant-b.png, revealed-participant-a.png, live-question-host.png",
+      "durationMs": 6191
+    }
+  ]
+}
