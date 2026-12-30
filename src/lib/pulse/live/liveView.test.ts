@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   clockRemainingMs,
+  hasExpiredLocally,
   describeCountdown,
   formatCountdown,
   readCountdown,
@@ -198,6 +199,25 @@ describe("Pulse countdown", () => {
       overallMs: null,
       paused: false,
     });
+  });
+
+  it("reports local expiry only when a running clock reaches zero", () => {
+    expect(hasExpiredLocally(runningTimer, "q1", 49_999, 0)).toBe(false);
+    expect(hasExpiredLocally(runningTimer, "q1", 50_000, 0)).toBe(true);
+    // The device clock is behind; the server deadline has passed.
+    expect(hasExpiredLocally(runningTimer, "q1", 49_000, 1_000)).toBe(true);
+    const paused = {
+      ...runningTimer,
+      paused: true,
+      question: {
+        ...runningTimer.question,
+        deadlineAt: null,
+        remainingMs: 5_000,
+      },
+    };
+    expect(hasExpiredLocally(paused, "q1", 999_999, 0)).toBe(false);
+    expect(hasExpiredLocally(runningTimer, "q2", 60_000, 0)).toBe(false);
+    expect(hasExpiredLocally(null, "q1", 60_000, 0)).toBe(false);
   });
 
   it("formats for display and for screen readers", () => {

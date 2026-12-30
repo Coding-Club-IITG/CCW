@@ -68,3 +68,23 @@ export function describeCountdown(ms: number): string {
     parts.push(`${seconds} second${seconds === 1 ? "" : "s"}`);
   return parts.join(" ");
 }
+
+/**
+ * True once a running question or quiz clock reaches zero on this device. The
+ * view closes answering then, without waiting for the server's closed update;
+ * the server stays the judge of anything already sent.
+ */
+export function hasExpiredLocally(
+  timer: PulseLiveTimer | null,
+  slideId: string | null,
+  now: number,
+  offsetMs: number,
+): boolean {
+  const { questionMs, overallMs } = readCountdown(
+    timer,
+    slideId,
+    now,
+    offsetMs,
+  );
+  return questionMs === 0 || overallMs === 0;
+}

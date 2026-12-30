@@ -19,7 +19,8 @@
   and the server-accepted answer apart. A retry after a lost reply reuses the
   idempotency key; an edit gets a new one; nothing is accepted before the
   server confirms; a draft is never sent automatically; replies for an earlier
-  slide are ignored and a slide change clears drafts.
+  slide are ignored and a slide change clears drafts. Answering also closes
+  as soon as the countdown reaches zero on the device (`hasExpiredLocally`).
 - **Host actions.** `hostControls.ts` maps each button to its 5.1 command,
   disables actions that would certainly be refused (with the reason), runs one
   action at a time with `expectedVersion`, and renews the presenter lease

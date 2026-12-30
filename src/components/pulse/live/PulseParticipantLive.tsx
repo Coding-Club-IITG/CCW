@@ -10,6 +10,7 @@ import {
   type PulseAnswerPhase,
   type PulseAnswerState,
 } from "@/lib/pulse/live/answerController";
+import { hasExpiredLocally } from "@/lib/pulse/live/countdown";
 import { optionLabel, readPulseLiveView } from "@/lib/pulse/live/liveView";
 
 import PulseCountdown from "./PulseCountdown";
@@ -18,6 +19,7 @@ import PulseLiveBanner from "./PulseLiveBanner";
 import styles from "./PulseParticipantLive.module.scss";
 import PulseResultsChart from "./PulseResultsChart";
 import type { PulseLiveClient } from "./types";
+import { useNow } from "./useNow";
 import { usePulseAnswer } from "./usePulseAnswer";
 
 type Props = {
@@ -77,7 +79,24 @@ export default function PulseParticipantLive({
   visibleName,
   initialAnswer,
 }: Props) {
-  const view = readPulseLiveView(client.state);
+  const serverView = readPulseLiveView(client.state);
+  // Close answering when the countdown hits zero here, not only when the
+  // server's closed update arrives.
+  const now = useNow(
+    serverView.responsesOpen &&
+      serverView.timer !== null &&
+      !serverView.timer.paused,
+  );
+  const view =
+    serverView.responsesOpen &&
+    hasExpiredLocally(
+      serverView.timer,
+      serverView.activeSlideId,
+      now,
+      serverView.clockOffsetMs,
+    )
+      ? { ...serverView, responsesOpen: false }
+      : serverView;
   const { answer, phase, blocker, toggle, submit } = usePulseAnswer(
     client,
     view,
