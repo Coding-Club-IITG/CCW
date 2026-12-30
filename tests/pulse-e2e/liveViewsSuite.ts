@@ -289,8 +289,95 @@ export async function runLiveViewsSuite() {
           !/Meera#1093.*0 pts/.test(board)
         )
           throw new Error(`unexpected leaderboard: ${board}`);
+
+        // Completion.
+        await waitEnabled(host, "Lock interaction");
+        await click(host, "Lock interaction");
+        await waitEnabled(host, "End quiz");
+        await click(host, "End quiz");
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "End quiz", exact: true })
+          .click();
+        await projector.getByText("Thanks for playing").waitFor();
+        await ishaan.getByText("100 pts · #1").waitFor();
+        await meera.getByText("0 pts · #2").waitFor();
+        await host
+          .getByTestId("host-status")
+          .filter({ hasText: "Completed" })
+          .waitFor();
         await page.close();
-        return "accepted answer restored after reconnect; unsent selection earned 0; all views agree after reveal";
+        return "accepted answer restored after reconnect; unsent selection earned 0; all views agree after reveal; completion shows final scores";
+      },
+    );
+
+    await check(
+      "answer-editing",
+      "an accepted answer can be changed; the saved answer and the unsent edit are shown apart",
+      async () => {
+        const page = await browser.newPage({
+          viewport: { width: 1600, height: 1200 },
+        });
+        await open(page, server.url, "scenario=live-question&view=all");
+        const ishaan = windowOf(page, "Participant A");
+        await ishaan.getByText("Write-through", { exact: true }).click();
+        await click(ishaan, "Submit answer");
+        await phase(ishaan, /^editable$/);
+        await ishaan
+          .getByText("Write-around, which bypasses the cache on writes", {
+            exact: true,
+          })
+          .click();
+        await ishaan
+          .getByTestId("saved-answer")
+          .filter({ hasText: "B" })
+          .waitFor();
+        await ishaan
+          .getByTestId("unsent-answer")
+          .filter({ hasText: "C" })
+          .waitFor();
+        await phase(ishaan, /^draft$/);
+        await click(ishaan, "Update answer");
+        await phase(ishaan, /^editable$/);
+        await ishaan
+          .getByTestId("saved-answer")
+          .filter({ hasText: "C" })
+          .waitFor();
+        if (await ishaan.getByTestId("unsent-answer").count())
+          throw new Error(
+            "unsent edit still shown after the update was accepted",
+          );
+        const counts = (await payload(page, "payload-host")).replace(/\s/g, "");
+        if (!counts.includes('"optionCounts":{"0":0,"1":0,"2":1,"3":0}'))
+          throw new Error("host counts do not show the edited answer only");
+        await page.close();
+        return "B accepted, C shown as unsent, update accepted; host counts C once";
+      },
+    );
+
+    await check(
+      "expiry-closes-answers",
+      "when the question timer runs out, answering closes and an unsent selection stays unsent",
+      async () => {
+        const page = await browser.newPage({
+          viewport: { width: 1600, height: 1200 },
+        });
+        await open(page, server.url, "scenario=live-question&view=all");
+        const ishaan = windowOf(page, "Participant A");
+        const meera = windowOf(page, "Participant B");
+        await meera.getByTestId("unsent-answer").waitFor();
+        await meera
+          .getByText("Responses are closed. Your selection was not sent.")
+          .waitFor({ timeout: 30_000 });
+        if (await meera.getByRole("button", { name: "Submit answer" }).count())
+          throw new Error("submit is still offered after expiry");
+        if (await ishaan.locator("fieldset:enabled").count())
+          throw new Error("options are still enabled after expiry");
+        await ishaan
+          .getByText("Responses are closed.", { exact: true })
+          .waitFor();
+        await page.close();
+        return "answers closed at 0:00; the draft was never sent";
       },
     );
 
