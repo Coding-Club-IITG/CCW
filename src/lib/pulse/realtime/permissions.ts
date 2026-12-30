@@ -189,6 +189,12 @@ export const PULSE_COMMAND_PERMISSION_CHECKS: Readonly<
   "quiz.reveal_answer": (p) => p.canManageQuiz,
   "presenter.claim": (p) => p.canClaimPresenter,
   "presenter.navigate": (p) => p.canControlPresenter,
+  // Phase 5.1 presenter controls; the presenter service also checks the lease.
+  "presenter.release": (p) => p.canControlPresenter,
+  "presenter.renew": (p) => p.canControlPresenter,
+  "presenter.handoff": (p) => p.canControlPresenter,
+  "quiz.close_responses": (p) => p.canManageQuiz,
+  "quiz.reveal": (p) => p.canManageQuiz,
   "participant.remove": (p) => p.canManageQuiz,
   "participant.block": (p) => p.canManageQuiz,
   "participant.unblock": (p) => p.canManageQuiz,
