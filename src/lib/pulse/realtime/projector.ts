@@ -4,9 +4,13 @@ import {
   type PulseRoomAudience,
   type PulseViewer,
 } from "@/lib/pulse/realtime/permissions";
-import type {
-  PulseRealtimeQuizStatus,
-  PulseSnapshot,
+import {
+  pulsePresenterResultSchema,
+  pulseAggregatesUpdatedEventSchema,
+  pulseResultsUpdatedEventSchema,
+  type PulsePresenterResults,
+  type PulseRealtimeQuizStatus,
+  type PulseSnapshot,
 } from "@/lib/pulse/realtime/protocol";
 
 /* ---------- Source state types (server-only, never sent raw) ---------- */
@@ -48,6 +52,8 @@ export type PulseSourceQuizState = {
   status: PulseRealtimeQuizStatus;
   activeSlideId?: string | null;
   answerRevealed?: boolean;
+  showParticipantScore?: boolean;
+  presenterResults?: PulsePresenterResults | null;
   question?: PulseSourceQuestion | null;
   aggregates?: {
     slideId?: string;
@@ -67,6 +73,8 @@ export type PulseSourceQuizState = {
 export type PulseEventAudience = "base" | PulseRoomAudience | "self";
 
 export type PulseSourceEvent = {
+  /** Server-only totals in hundredths, indexed by verified actor ID. */
+  personalScores?: Record<string, string>;
   eventId: string;
   quizId: string;
   version: number;
@@ -144,22 +152,23 @@ export function projectSnapshot(
     );
   }
 
-  if (source.aggregates && perms.canSeeAggregates) {
-    state.aggregates = {
-      participantCount: source.aggregates.participantCount,
-      ...(perms.canSeeHostEvents && source.aggregates.slideId
-        ? { slideId: source.aggregates.slideId }
-        : {}),
-      ...(perms.canSeeHostEvents && source.aggregates.correctCount !== undefined
-        ? {
-            correctCount: source.aggregates.correctCount,
-            incorrectCount: source.aggregates.incorrectCount,
-          }
-        : {}),
-      ...(perms.canSeeHostEvents && source.aggregates.optionCounts
-        ? { optionCounts: { ...source.aggregates.optionCounts } }
-        : {}),
-    };
+  if (source.presenterResults && perms.canSeeAggregates) {
+    const results = pulsePresenterResultSchema.safeParse(
+      source.presenterResults,
+    );
+    if (results.success) state.results = results.data;
+  }
+  if (
+    source.aggregates &&
+    perms.canSeeAggregates &&
+    (!source.aggregates.slideId || perms.canSeeHostEvents)
+  ) {
+    const chart = pulseAggregatesUpdatedEventSchema.shape.payload.safeParse(
+      perms.canSeeHostEvents
+        ? source.aggregates
+        : { participantCount: source.aggregates.participantCount },
+    );
+    if (chart.success) state.aggregates = chart.data;
   }
 
   if (source.qaEntries) {
@@ -189,11 +198,13 @@ export function projectSnapshot(
   // Never includes emails, other participants' records, or registration responses.
   if (perms.canSeeSelfState && source.participants) {
     const mine = source.participants.find((p) => p.actorId === viewer.actor.id);
-    if (mine) {
+    if (mine && !mine.blocked && !mine.removed) {
       state.self = {
         participantId: mine.participantId,
         displayName: mine.displayName,
-        ...(mine.score !== undefined ? { score: mine.score } : {}),
+        ...(source.showParticipantScore && mine.score !== undefined
+          ? { score: mine.score }
+          : {}),
         ...(mine.selectedOptions !== undefined
           ? { selectedOptions: [...mine.selectedOptions] }
           : {}),
@@ -261,21 +272,34 @@ export function projectEvent(
   const perms = getViewerPermissions(viewer);
 
   let payload: Record<string, unknown>;
+  let type = event.type;
 
-  if (event.type === "quiz.aggregates.updated") {
-    const {
-      slideId,
-      participantCount,
-      optionCounts,
-      correctCount,
-      incorrectCount,
-    } = event.payload;
-    payload = { participantCount };
-    if (perms.canSeeHostEvents) {
-      if (slideId !== undefined) payload.slideId = slideId;
-      if (optionCounts !== undefined) payload.optionCounts = optionCounts;
-      if (correctCount !== undefined) payload.correctCount = correctCount;
-      if (incorrectCount !== undefined) payload.incorrectCount = incorrectCount;
+  if (event.type === "quiz.results.updated") {
+    const parsed = pulseResultsUpdatedEventSchema.shape.payload.safeParse(
+      event.payload,
+    );
+    if (!parsed.success || !perms.canSeeAggregates) return null;
+    payload = parsed.data;
+  } else if (event.type === "quiz.aggregates.updated") {
+    if (event.payload.slideId !== undefined && !perms.canSeeHostEvents) {
+      if (
+        !perms.canSeeSelfState ||
+        viewer.actor.kind !== "participant" ||
+        !event.personalScores ||
+        !Object.hasOwn(event.personalScores, viewer.actor.id)
+      )
+        return null;
+      type = "participant.scored";
+      payload = { score: Number(event.personalScores[viewer.actor.id]) / 100 };
+      if (!Number.isFinite(payload.score)) return null;
+    } else {
+      const parsed = pulseAggregatesUpdatedEventSchema.shape.payload.safeParse(
+        perms.canSeeHostEvents
+          ? event.payload
+          : { participantCount: event.payload.participantCount },
+      );
+      if (!parsed.success) return null;
+      payload = parsed.data;
     }
   } else if (event.type === "quiz.state.changed") {
     payload = { status: event.payload.status };
@@ -298,6 +322,16 @@ export function projectEvent(
         perms.canSeeAnonymousAuthor,
       ),
     };
+  } else if (event.type === "participant.scored") {
+    if (
+      event.audience !== "self" ||
+      !perms.canSeeSelfState ||
+      event.payload.showParticipantScore !== true ||
+      typeof event.payload.score !== "number" ||
+      !Number.isFinite(event.payload.score)
+    )
+      return null;
+    payload = { score: event.payload.score };
   } else if (event.audience === "self") {
     // Target actor already verified above; strip any server-only / email / registration fields.
     payload = Object.fromEntries(
@@ -330,7 +364,7 @@ export function projectEvent(
     eventId: event.eventId,
     quizId: event.quizId,
     version: event.version,
-    type: event.type,
+    type,
     serverTime: event.serverTime,
     ...(event.prevVisibleVersion !== undefined
       ? { prevVisibleVersion: event.prevVisibleVersion }

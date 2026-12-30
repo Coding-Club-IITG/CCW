@@ -13,6 +13,7 @@ const sourceState: PulseSourceQuizState = {
   version: 10,
   serverTime: "2026-12-22T10:00:00Z",
   status: "live",
+  showParticipantScore: true,
   activeSlideId: "s2",
   question: {
     slideId: "s2",
@@ -102,6 +103,44 @@ const viewers: Record<string, PulseViewer> = {
 };
 
 describe("Pulse realtime snapshot & event projectors", () => {
+  it("hides scores and live charts unless the viewer is permitted", () => {
+    const hidden = {
+      ...sourceState,
+      showParticipantScore: false,
+      aggregates: { ...sourceState.aggregates!, slideId: "s2" },
+    };
+    const participant = projectSnapshot(viewers.p1, hidden);
+    expect(participant.state?.self).not.toHaveProperty("score");
+    expect(participant.state).not.toHaveProperty("aggregates");
+    expect(
+      projectSnapshot(viewers.presenterView, hidden).state,
+    ).not.toHaveProperty("aggregates");
+    expect(projectSnapshot(viewers.host, hidden).state?.aggregates).toEqual(
+      hidden.aggregates,
+    );
+  });
+  it("drops malformed public result fields including nested private data", () => {
+    const results = {
+      rankings: [
+        { rank: 1, displayName: "Player", score: 75, email: "private" },
+      ],
+    };
+    expect(
+      projectSnapshot(viewers.p1, { ...sourceState, presenterResults: results })
+        .state,
+    ).not.toHaveProperty("results");
+    expect(
+      projectEvent(viewers.p1, {
+        quizId: "A",
+        version: 11,
+        eventId: "r",
+        serverTime: sourceState.serverTime,
+        type: "quiz.results.updated",
+        audience: "base",
+        payload: { slideId: "s2", results },
+      }),
+    ).toBeNull();
+  });
   it("projects management fields for host/presenter while stripping internal state", () => {
     for (const viewer of [viewers.host, viewers.presenter]) {
       const json = JSON.stringify(projectSnapshot(viewer, sourceState));
@@ -203,11 +242,16 @@ describe("Pulse realtime snapshot & event projectors", () => {
       targetActorId: "P1",
       payload: {
         score: 100,
+        showParticipantScore: true,
         email: "must-be-stripped@iitg.ac.in",
         correctOptions: [1],
       },
     };
     const toP1 = projectEvent(viewers.p1, selfEvent);
+    expect(
+      projectEvent(viewers.p1, { ...selfEvent, payload: { score: 100 } }),
+    ).toBeNull();
+    expect(toP1?.payload).toEqual({ score: 100 });
     expect(toP1).not.toBeNull();
     expect(JSON.stringify(toP1)).not.toContain("must-be-stripped");
     expect(JSON.stringify(toP1)).not.toContain("correctOptions");

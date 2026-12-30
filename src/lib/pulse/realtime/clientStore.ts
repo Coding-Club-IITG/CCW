@@ -117,6 +117,15 @@ function reduceEvent(
   if (!parsed.success) return null;
   const event = parsed.data;
   switch (event.type) {
+    case "participant.scored":
+      return {
+        view: {
+          ...state.view,
+          self: { ...(state.view.self as object), score: event.payload.score },
+        },
+      };
+    case "quiz.results.updated":
+      return { view: { ...state.view, results: event.payload.results } };
     case "quiz.aggregates.updated":
       return { view: { ...state.view, aggregates: event.payload } };
     case "quiz.state.changed":

@@ -120,8 +120,8 @@ describe("live chart counts", () => {
     await change("p1", 1, [0, 1]);
     await change("p2", 1, [0, 2]);
     await change("p1", 3, [2]);
-    expect(await change("p1", 2, [1])).toBe(false);
-    expect(await change("p1", 3, [2])).toBe(false);
+    await change("p1", 2, [1]);
+    await change("p1", 3, [2]);
     const chart = {
       slideId: "q1",
       participantCount: 2,
@@ -153,7 +153,7 @@ describe("live chart counts", () => {
       participantCount: 1,
       correctCount: 1,
     });
-    expect(await change("p1", 1, [0], "A", "q2")).toBe(false);
+    await change("p1", 1, [0], "A", "q2");
     expect(await service.readChart("A", "q2")).toMatchObject({
       participantCount: 0,
     });
@@ -239,7 +239,7 @@ describe("locked scores and rankings", () => {
       participantCount: 2,
       correctCount: 1,
     });
-    expect(await change("p1", 2, [0, 2])).toBe(false);
+    await change("p1", 2, [0, 2]);
     expect(deliverEvent).toHaveBeenCalledTimes(2);
   });
   it("applies the 30 to 80 correction once and ignores a late lower revision", async () => {

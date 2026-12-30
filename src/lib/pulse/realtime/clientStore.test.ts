@@ -106,6 +106,28 @@ afterEach(() => {
 });
 
 describe("snapshot and update ordering", () => {
+  it("applies a revealed chart and clears it when the presenter hides results", async () => {
+    const { state, openAndJoin } = setup();
+    const transport = await openAndJoin(10, { role: "participant" });
+    const results = { optionCounts: { 0: 4, 1: 0 } };
+    transport.receive(
+      "pulse.event",
+      event(11, {
+        type: "quiz.results.updated",
+        payload: { slideId: "s1", results },
+      }),
+    );
+    expect(state().view.results).toEqual(results);
+    transport.receive(
+      "pulse.event",
+      event(12, {
+        type: "quiz.results.updated",
+        payload: { slideId: "s1", results: null },
+      }),
+    );
+    expect(state().view.results).toBeNull();
+    expect(transport.count("pulse.snapshot.request")).toBe(0);
+  });
   it("updates host charts without a snapshot request or duplicate counting", async () => {
     const { state, openAndJoin } = setup();
     const transport = await openAndJoin(10, { role: "host" });

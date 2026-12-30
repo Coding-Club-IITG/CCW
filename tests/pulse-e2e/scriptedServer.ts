@@ -246,6 +246,7 @@ function createSeededQuizzes(): Map<string, PulseSourceQuizState> {
     status: "live",
     counter: 0,
     activeSlideId: "q1",
+    showParticipantScore: true,
     question: {
       slideId: "q1",
       prompt: "Capital of Assam?",

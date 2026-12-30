@@ -73,7 +73,11 @@ export function createPulseScoring(
     const deck = loadDeck(quizId);
     const slide = deck.slides.find((s) => s.slideId === slideId);
     if (slide?.type !== "mcq") throw new Error("Missing Pulse question");
-    return { content: slide.content, scoring: deck.settings.scoring };
+    return {
+      content: slide.content,
+      scoring: deck.settings.scoring,
+      reveal: deck.settings.reveal,
+    };
   }
   return {
     async scoreFinalResponses(input: {
@@ -83,7 +87,7 @@ export function createPulseScoring(
       responses: readonly FinalResponse[];
     }): Promise<void> {
       const { quizId, slideId, responses } = input;
-      const { content, scoring } = question(quizId, slideId);
+      const { content, scoring, reveal } = question(quizId, slideId);
       if (responses.length > PULSE_DECK_LIMITS.maxParticipants)
         throw new RangeError("Too many Pulse responses");
       const entries = responses.map((response) => {
@@ -97,6 +101,7 @@ export function createPulseScoring(
         };
       });
       await live.commitResults(quizId, emptyChart(slideId, content), entries, {
+        showParticipantScore: reveal.showParticipantScore,
         floorCents:
           scoring.scoreFloor === undefined ? null : scoring.scoreFloor * 100,
       });
@@ -108,7 +113,7 @@ export function createPulseScoring(
       next,
     }: PulseResponseChange) {
       const { content } = question(quizId, slideId);
-      return live.commitResults(quizId, emptyChart(slideId, content), [
+      await live.commitResults(quizId, emptyChart(slideId, content), [
         contribution(content, participantId, next),
       ]);
     },
@@ -132,6 +137,7 @@ local changes = cjson.decode(ARGV[2])
 local final = ARGV[3] == '1'
 local floor = tonumber(ARGV[4])
 local closed = redis.call('HGET', KEYS[2], 'finalized')
+local showScores = final and ARGV[5] == '1'
 if closed and not final then return false end
 if ARGV[4] ~= '' and not floor then error('Invalid score floor') end
 if source.activeSlideId ~= chart.slideId or
@@ -214,6 +220,20 @@ if chart.participantCount < 0 or chart.participantCount > ${PULSE_DECK_LIMITS.ma
   return redis.error_reply('Invalid Pulse respondent count')
 end
 local encoded = cjson.encode(chart)
+local privateScores = {}
+if showScores and #rankings > 0 then
+  local actors = {}
+  for _, participant in ipairs(source.participants or {}) do
+    if not participant.blocked and not participant.removed then
+      actors[participant.participantId] = participant.actorId
+    end
+  end
+  for i = 1, #rankings, 2 do
+    local actorId = actors[rankings[i + 1]]
+    if actorId then privateScores[actorId] = rankings[i] end
+  end
+end
+local encodedScores = cjson.encode(privateScores)
 local nextVersion = tonumber(version) + 1
 if nextVersion > 9007199254740991 then return redis.error_reply('Invalid Pulse version') end
 if #rankings > 0 then
@@ -224,5 +244,6 @@ redis.call('HSET', KEYS[2], 'chart', encoded, unpack(writes))
 if #totals > 0 then redis.call('HSET', KEYS[4], unpack(totals)) end
 if #rankings > 0 then redis.call('ZADD', KEYS[3], unpack(rankings)) end
 redis.call('HSET', KEYS[1], 'version', string.format('%.0f', nextVersion), 'chart', encoded)
-return {nextVersion, encoded}
+if final then redis.call('HSET', KEYS[1], 'showParticipantScore', ARGV[5]) end
+return {nextVersion, encoded, encodedScores}
 `;

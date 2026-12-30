@@ -187,7 +187,6 @@ export function attachPulseSocketServer(
     requireSnapshot: (quizId) =>
       deliverSnapshotRequired({ quizId, reason: "continuity_uncertain" }),
   });
-  const loadState = options.loadQuizState ?? liveState.loadQuizState;
 
   // Each socket may have a different visible history, even within one room.
   type Stream = {
@@ -261,7 +260,12 @@ export function attachPulseSocketServer(
       (socket.data as PulseSocketData).viewer === viewer;
     let missing = false;
     try {
-      const source = await loadState(viewer.quizId);
+      const source = options.loadQuizState
+        ? await options.loadQuizState(viewer.quizId)
+        : await liveState.loadQuizState(
+            viewer.quizId,
+            viewer.actor.kind === "participant" ? viewer.actor.id : undefined,
+          );
       if (!active()) return;
       if (source && source.quizId === viewer.quizId) {
         sendSnapshot(socket, viewer, source, requestId);

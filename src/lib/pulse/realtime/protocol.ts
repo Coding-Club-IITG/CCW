@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-import { PULSE_QUIZ_STATUSES } from "@/lib/pulse/constants";
+import { PULSE_DECK_LIMITS, PULSE_QUIZ_STATUSES } from "@/lib/pulse/constants";
 
 /* ---------- Identifiers & timestamps ---------- */
 
@@ -248,6 +248,8 @@ export const PULSE_MESSAGE_DIRECTIONS = {
   "snapshot.required": "server->client",
   "quiz.state.changed": "server->client",
   "quiz.aggregates.updated": "server->client",
+  "quiz.results.updated": "server->client",
+  "participant.scored": "server->client",
   "counter.incremented": "server->client",
 } as const;
 
@@ -392,20 +394,55 @@ export type PulseCounterIncrementedEvent = z.infer<
   typeof pulseCounterIncrementedEventSchema
 >;
 
-const count = z.number().int().nonnegative();
+const count = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(PULSE_DECK_LIMITS.maxParticipants);
+const optionCounts = z.record(z.string().regex(/^\d+$/), count);
+export const pulsePresenterResultSchema = z.strictObject({
+  optionCounts: optionCounts.optional(),
+  rankings: z
+    .array(
+      z.strictObject({
+        rank: z.number().int().positive(),
+        displayName: z.string().min(1),
+        score: z.number(),
+      }),
+    )
+    .max(PULSE_DECK_LIMITS.maxParticipants)
+    .optional(),
+});
+export type PulsePresenterResults = z.infer<typeof pulsePresenterResultSchema>;
+
+export const pulseResultsUpdatedEventSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("quiz.results.updated"),
+  payload: z.strictObject({
+    slideId: pulseIdSchema.nullable(),
+    results: pulsePresenterResultSchema.nullable(),
+  }),
+});
+
 export const pulseAggregatesUpdatedEventSchema = z.strictObject({
   ...incrementalEventBase,
   type: z.literal("quiz.aggregates.updated"),
   payload: z.strictObject({
     slideId: pulseIdSchema.optional(),
     participantCount: count,
-    optionCounts: z.record(z.string().regex(/^\d+$/), count).optional(),
+    optionCounts: optionCounts.optional(),
     correctCount: count.optional(),
     incorrectCount: count.optional(),
   }),
 });
 
 export const pulseIncrementalEventSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...incrementalEventBase,
+    type: z.literal("participant.scored"),
+    payload: z.strictObject({ score: z.number() }),
+  }),
+  pulseResultsUpdatedEventSchema,
   pulseAggregatesUpdatedEventSchema,
   pulseQuizStateChangedEventSchema,
   pulseCounterIncrementedEventSchema,
