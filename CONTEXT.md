@@ -45,7 +45,9 @@ programming systems, content, administration, and background integrations.
   information and recruitment
 - `src/app/(protected)`: authenticated internal and administrative pages
 - `src/app/api`: API route handlers
-- `src/components`: feature and shared React components
+- `src/components`: feature and shared React components;
+  `src/components/pulse/live` holds the Pulse live host, presenter and
+  participant views (see `src/lib/pulse/live/LIVE_VIEWS.md`)
 - `src/lib`: authentication, authorization, integrations, jobs, queues, caching,
   and shared utilities
 - `src/lib/actions`: server actions and their strict exception boundary
