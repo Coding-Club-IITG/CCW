@@ -72,8 +72,13 @@ const ProgressSchema = new Schema(
 
 const ResultSchema = new Schema(
   {
-    score: { type: Number, min: 0, default: 0 },
-    finalScore: { type: Number, min: 0, default: null },
+    score: { type: Number, default: 0, validate: Number.isFinite },
+    finalScore: {
+      type: Number,
+      default: null,
+      validate: (value: number | null) =>
+        value === null || Number.isFinite(value),
+    },
     finalRank: { type: Number, min: 1, default: null },
   },
   { _id: false },

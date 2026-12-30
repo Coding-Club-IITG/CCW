@@ -106,6 +106,63 @@ afterEach(() => {
 });
 
 describe("snapshot and update ordering", () => {
+  it("clears an outdated reveal with a corrected personal score", async () => {
+    const { state, openAndJoin } = setup();
+    const transport = await openAndJoin(10, {
+      role: "participant",
+      state: {
+        results: { optionCounts: { 0: 4 } },
+        self: { displayName: "Player" },
+      },
+    });
+    transport.receive(
+      "pulse.event",
+      event(11, {
+        type: "participant.scored",
+        payload: { score: -10, results: null },
+      }),
+    );
+    expect(state().view).toMatchObject({
+      results: null,
+      self: { score: -10, displayName: "Player" },
+    });
+  });
+  it("applies a revealed chart and clears it when the presenter hides results", async () => {
+    const { state, openAndJoin } = setup();
+    const transport = await openAndJoin(10, { role: "participant" });
+    const results = { optionCounts: { 0: 4, 1: 0 } };
+    transport.receive(
+      "pulse.event",
+      event(11, {
+        type: "quiz.results.updated",
+        payload: { slideId: "s1", results },
+      }),
+    );
+    expect(state().view.results).toEqual(results);
+    transport.receive(
+      "pulse.event",
+      event(12, {
+        type: "quiz.results.updated",
+        payload: { slideId: "s1", results: null },
+      }),
+    );
+    expect(state().view.results).toBeNull();
+    expect(transport.count("pulse.snapshot.request")).toBe(0);
+  });
+  it("updates host charts without a snapshot request or duplicate counting", async () => {
+    const { state, openAndJoin } = setup();
+    const transport = await openAndJoin(10, { role: "host" });
+    const payload = {
+      slideId: "s1",
+      participantCount: 1,
+      optionCounts: { "0": 1, "1": 0 },
+    };
+    const update = event(11, { type: "quiz.aggregates.updated", payload });
+    transport.receive("pulse.event", update);
+    transport.receive("pulse.event", update);
+    expect(state().view.aggregates).toEqual(payload);
+    expect(transport.count("pulse.snapshot.request")).toBe(0);
+  });
   it("starts from the snapshot and ignores duplicate and stale messages", async () => {
     const { state, openAndJoin } = setup();
     const transport = await openAndJoin();

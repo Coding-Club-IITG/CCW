@@ -57,8 +57,11 @@ type DeckSource = Pick<
 
 // Parses stored data through the shared schemas so Phase 1 documents get defaults.
 function deckDto(quiz: DeckSource): PulseDeckDto {
-  const slides = readStoredSlides(quiz.slides);
   const config = readStoredConfig(quiz);
+  const slides = readStoredSlides(
+    quiz.slides,
+    config.settings.scoring.defaultPoints,
+  );
   const complete = pulseCompleteDeckSchema.safeParse({ slides, ...config });
   return {
     status: quiz.status,
