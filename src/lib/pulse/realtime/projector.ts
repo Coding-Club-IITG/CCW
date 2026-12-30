@@ -50,7 +50,10 @@ export type PulseSourceQuizState = {
   answerRevealed?: boolean;
   question?: PulseSourceQuestion | null;
   aggregates?: {
+    slideId?: string;
     participantCount: number;
+    correctCount?: number;
+    incorrectCount?: number;
     optionCounts?: Record<string, number>;
   };
   participants?: PulseSourceParticipant[];
@@ -144,7 +147,16 @@ export function projectSnapshot(
   if (source.aggregates && perms.canSeeAggregates) {
     state.aggregates = {
       participantCount: source.aggregates.participantCount,
-      ...(source.aggregates.optionCounts
+      ...(perms.canSeeHostEvents && source.aggregates.slideId
+        ? { slideId: source.aggregates.slideId }
+        : {}),
+      ...(perms.canSeeHostEvents && source.aggregates.correctCount !== undefined
+        ? {
+            correctCount: source.aggregates.correctCount,
+            incorrectCount: source.aggregates.incorrectCount,
+          }
+        : {}),
+      ...(perms.canSeeHostEvents && source.aggregates.optionCounts
         ? { optionCounts: { ...source.aggregates.optionCounts } }
         : {}),
     };
@@ -176,9 +188,7 @@ export function projectSnapshot(
   // Personal state: strictly restricted to the authenticated participant themselves.
   // Never includes emails, other participants' records, or registration responses.
   if (perms.canSeeSelfState && source.participants) {
-    const mine = source.participants.find(
-      (p) => p.actorId === viewer.actor.id,
-    );
+    const mine = source.participants.find((p) => p.actorId === viewer.actor.id);
     if (mine) {
       state.self = {
         participantId: mine.participantId,
@@ -229,7 +239,6 @@ const PUBLIC_STATE_EVENT_KEYS = new Set([
   "delta",
   "value",
   "participantCount",
-  "optionCounts",
 ]);
 
 /**
@@ -253,7 +262,22 @@ export function projectEvent(
 
   let payload: Record<string, unknown>;
 
-  if (event.type === "quiz.state.changed") {
+  if (event.type === "quiz.aggregates.updated") {
+    const {
+      slideId,
+      participantCount,
+      optionCounts,
+      correctCount,
+      incorrectCount,
+    } = event.payload;
+    payload = { participantCount };
+    if (perms.canSeeHostEvents) {
+      if (slideId !== undefined) payload.slideId = slideId;
+      if (optionCounts !== undefined) payload.optionCounts = optionCounts;
+      if (correctCount !== undefined) payload.correctCount = correctCount;
+      if (incorrectCount !== undefined) payload.incorrectCount = incorrectCount;
+    }
+  } else if (event.type === "quiz.state.changed") {
     payload = { status: event.payload.status };
   } else if (event.type === "counter.incremented") {
     payload = {

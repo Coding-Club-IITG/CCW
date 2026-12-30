@@ -128,11 +128,13 @@ describe("Pulse realtime snapshot & event projectors", () => {
     expect(json).not.toContain("TOP_SECRET_INTERNAL");
     expect(json).toContain("Guest Two"); // non-anonymous Q&A author display name allowed
     expect(json).toContain("participantCount");
+    expect(json).not.toContain("optionCounts");
   });
 
   it("isolates personal state between P1 and P2 and leaks zero restricted fields", () => {
     const p1Snap = projectSnapshot(viewers.p1, sourceState);
     const p2Snap = projectSnapshot(viewers.p2, sourceState);
+    expect(p1Snap.state?.aggregates).toEqual({ participantCount: 2 });
     const p1Json = JSON.stringify(p1Snap);
     const p2Json = JSON.stringify(p2Snap);
 

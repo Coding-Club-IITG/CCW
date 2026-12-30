@@ -117,6 +117,8 @@ function reduceEvent(
   if (!parsed.success) return null;
   const event = parsed.data;
   switch (event.type) {
+    case "quiz.aggregates.updated":
+      return { view: { ...state.view, aggregates: event.payload } };
     case "quiz.state.changed":
       return { quiz: { status: event.payload.status } };
     case "counter.incremented":

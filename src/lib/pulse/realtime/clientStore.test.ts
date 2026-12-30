@@ -106,6 +106,20 @@ afterEach(() => {
 });
 
 describe("snapshot and update ordering", () => {
+  it("updates host charts without a snapshot request or duplicate counting", async () => {
+    const { state, openAndJoin } = setup();
+    const transport = await openAndJoin(10, { role: "host" });
+    const payload = {
+      slideId: "s1",
+      participantCount: 1,
+      optionCounts: { "0": 1, "1": 0 },
+    };
+    const update = event(11, { type: "quiz.aggregates.updated", payload });
+    transport.receive("pulse.event", update);
+    transport.receive("pulse.event", update);
+    expect(state().view.aggregates).toEqual(payload);
+    expect(transport.count("pulse.snapshot.request")).toBe(0);
+  });
   it("starts from the snapshot and ignores duplicate and stale messages", async () => {
     const { state, openAndJoin } = setup();
     const transport = await openAndJoin();

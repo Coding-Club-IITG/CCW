@@ -1,5 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import {
+  APPLY_RESULTS,
+  type Contribution,
+  type PulseChart,
+} from "../aggregates";
+
 import type {
   PulseCommandExecutionContext,
   PulseCommandExecutionResult,
@@ -89,8 +95,7 @@ export function createPulseLiveState(options: {
   now?: () => number;
 }) {
   const now = () => new Date((options.now ?? Date.now)()).toISOString();
-  const root = (id: string) =>
-    `${options.keyPrefix ?? "pulse"}:{${pulseIdSchema.parse(id)}}`;
+  const root = (id: string) => pulseLiveKeyRoot(id, options.keyPrefix);
   const stateKey = (id: string) => root(id) + ":state";
   function receiptKey(op: Operation) {
     const scope = [op.actor.kind, op.actor.id, op.command, op.idempotencyKey];
@@ -131,13 +136,24 @@ export function createPulseLiveState(options: {
     quizId: string,
   ): Promise<PulseSourceQuizState | null> {
     const redis = await liveRedis();
-    const [version, source] = await redis.hmGet(stateKey(quizId), [
+    const [version, source, chart] = await redis.hmGet(stateKey(quizId), [
       "version",
       "source",
+      "chart",
     ]);
     if (version === null && source === null) return null;
     if (!source || !version) throw new Error("Incomplete Pulse state");
     const state: Content = JSON.parse(source);
+    if (
+      state.aggregates?.slideId &&
+      state.aggregates.slideId !== state.activeSlideId
+    )
+      delete state.aggregates;
+    if (chart) {
+      const aggregates: PulseChart = JSON.parse(chart);
+      if (aggregates.slideId === state.activeSlideId)
+        state.aggregates = aggregates;
+    }
     pulseRealtimeQuizStatusSchema.parse(state.status);
     return {
       ...state,
@@ -229,5 +245,55 @@ export function createPulseLiveState(options: {
     );
   }
 
-  return { initialize, loadQuizState, commit, reconcile };
+  function commitResults(
+    quizId: string,
+    chart: PulseChart,
+    entries: readonly Contribution[],
+  ) {
+    return serialize(quizId, async () => {
+      const redis = await liveRedis();
+      try {
+        const result = (await redis.eval(APPLY_RESULTS, {
+          keys: [stateKey(quizId), resultKey(quizId, chart.slideId)],
+          arguments: [JSON.stringify(chart), JSON.stringify(entries)],
+        })) as [number, string] | null;
+        if (!result) return false;
+        const [version, payload] = result;
+        options.deliverEvent({
+          quizId,
+          version,
+          serverTime: now(),
+          eventId: randomUUID(),
+          type: "quiz.aggregates.updated",
+          audience: "hosts",
+          payload: JSON.parse(payload),
+        });
+        return true;
+      } catch (error) {
+        options.requireSnapshot(quizId);
+        throw error;
+      }
+    });
+  }
+
+  const resultKey = (quizId: string, slideId: string) =>
+    root(quizId) + ":aggregates:" + pulseIdSchema.parse(slideId);
+  async function readChart(quizId: string, slideId: string) {
+    const redis = await liveRedis();
+    const raw = await redis.hGet(resultKey(quizId, slideId), "chart");
+    return raw ? (JSON.parse(raw) as PulseChart) : null;
+  }
+
+  return {
+    initialize,
+    loadQuizState,
+    commit,
+    reconcile,
+    commitResults,
+    readChart,
+  };
+}
+
+export function pulseLiveKeyRoot(quizId: string, keyPrefix = "pulse") {
+  return `${keyPrefix}:{${pulseIdSchema.parse(quizId)}}`;
 }

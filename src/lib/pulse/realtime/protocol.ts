@@ -247,6 +247,7 @@ export const PULSE_MESSAGE_DIRECTIONS = {
   "pulse.snapshot": "server->client",
   "snapshot.required": "server->client",
   "quiz.state.changed": "server->client",
+  "quiz.aggregates.updated": "server->client",
   "counter.incremented": "server->client",
 } as const;
 
@@ -391,7 +392,21 @@ export type PulseCounterIncrementedEvent = z.infer<
   typeof pulseCounterIncrementedEventSchema
 >;
 
+const count = z.number().int().nonnegative();
+export const pulseAggregatesUpdatedEventSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("quiz.aggregates.updated"),
+  payload: z.strictObject({
+    slideId: pulseIdSchema.optional(),
+    participantCount: count,
+    optionCounts: z.record(z.string().regex(/^\d+$/), count).optional(),
+    correctCount: count.optional(),
+    incorrectCount: count.optional(),
+  }),
+});
+
 export const pulseIncrementalEventSchema = z.discriminatedUnion("type", [
+  pulseAggregatesUpdatedEventSchema,
   pulseQuizStateChangedEventSchema,
   pulseCounterIncrementedEventSchema,
 ]);
@@ -569,9 +584,7 @@ export function evaluateVersionContinuity(input: {
 export function parsePulseMessage<T>(
   schema: z.ZodType<T>,
   input: unknown,
-):
-  | { ok: true; data: T }
-  | { ok: false; error: PulseRealtimeError } {
+): { ok: true; data: T } | { ok: false; error: PulseRealtimeError } {
   const parsed = schema.safeParse(input);
   if (parsed.success) return { ok: true, data: parsed.data };
   const fields: Record<string, string[]> = {};
