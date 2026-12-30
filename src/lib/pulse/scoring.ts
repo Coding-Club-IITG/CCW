@@ -1,5 +1,6 @@
 import {
   PULSE_DEFAULT_MCQ_POINTS,
+  PULSE_DECK_LIMITS,
   PULSE_TIME_BASED_MIN_PERCENT,
   type PulseScoringMode,
 } from "@/lib/pulse/constants";
@@ -65,9 +66,11 @@ export function scoreResponse(
   const penaltyCents = penalty * 100 * misses;
   if (
     !Number.isSafeInteger(penaltyCents) ||
+    !Number.isSafeInteger(penalty) ||
     penalty < 0 ||
     !Number.isSafeInteger(points) ||
-    points < 1
+    points < 1 ||
+    points > PULSE_DECK_LIMITS.maxQuestionPoints
   ) {
     throw new RangeError("Invalid points or penalty");
   }
@@ -75,7 +78,10 @@ export function scoreResponse(
   let numerator =
     BigInt(points) * BigInt(100) * BigInt(partial ? hits : Number(correct));
   let denominator = BigInt(partial ? key.size : 1);
-  if ((content.scoringMode ?? scoring.mode) === "time_based") {
+  const mode = content.scoringMode ?? scoring.mode;
+  if (mode !== "full" && mode !== "time_based")
+    throw new RangeError("Invalid scoring mode");
+  if (mode === "time_based") {
     if (
       questionDurationMs == null ||
       !Number.isSafeInteger(questionDurationMs) ||

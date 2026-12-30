@@ -23,6 +23,26 @@ describe("versioned scoring", () => {
   });
   const timing = { questionDurationMs: 20_000, remainingActiveMs: 10_000 };
   const timed = { ...quiz, mode: "time_based" as const };
+  it("uses quiz points when absent, rejects invalid points and preserves the legacy defaults", () => {
+    const correct = { selectedOptions: [0, 2] };
+    expect(
+      scoreResponse({ ...quiz, defaultPoints: 45 }, question, correct)
+        .scoreCents,
+    ).toBe(4500);
+    expect(scoreResponse({ mode: "full" }, question, correct).scoreCents).toBe(
+      10000,
+    );
+    expect(
+      scoreResponse({ mode: "full" }, question, { selectedOptions: [0] })
+        .scoreCents,
+    ).toBe(0);
+    expect(() =>
+      scoreResponse(quiz, { ...question, points: 101 }, correct),
+    ).toThrow();
+    expect(() =>
+      scoreResponse(quiz, { ...question, penalty: 0.5 }, correct),
+    ).toThrow();
+  });
   it.each([
     [[0, 2], 10000],
     [[0], 5000],

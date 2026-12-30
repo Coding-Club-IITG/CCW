@@ -168,6 +168,133 @@ describe("live chart counts", () => {
 });
 
 describe("locked scores and rankings", () => {
+  it("matches a full recalculation for 500 participants after a concurrent burst and corrections", async () => {
+    const choices = [[0, 2], [0], [0, 1], [1, 3], [0, 1, 2, 3]];
+    const responses = Array.from({ length: 500 }, (_, i) =>
+      answer("p" + i, choices[i % choices.length], 2),
+    );
+    await Promise.all(
+      responses.flatMap(({ participantId, selectedOptions }) => [
+        change(participantId, 1, [1]),
+        change(participantId, 2, selectedOptions),
+        change(participantId, 2, selectedOptions),
+        change(participantId, 1, [1]),
+      ]),
+    );
+    await Promise.all([close(responses), close(responses)]);
+    const corrected = responses.map((r, i) =>
+      i % 7 === 0 ? answer(r.participantId, [0, 2], 3) : r,
+    );
+    await Promise.all([close(corrected), close(responses), close(corrected)]);
+    const expected = corrected.map(({ selectedOptions }) =>
+      selectedOptions.reduce(
+        (total, index) => total + (index % 2 === 0 ? 50 : -10),
+        0,
+      ),
+    );
+    const rows = await leaderboard.top("A");
+    expect(rows).toHaveLength(500);
+    for (const { participantId, rank, score } of rows) {
+      const total = expected[Number(participantId.slice(1))];
+      expect(score).toBe(total);
+      expect(rank).toBe(1 + expected.filter((value) => value > total).length);
+    }
+    const count = (i: number) =>
+      corrected.filter((r) => r.selectedOptions.includes(i)).length;
+    const correctCount = expected.filter((score) => score === 100).length;
+    expect(await service.readChart("A", "q1")).toEqual({
+      slideId: "q1",
+      participantCount: 500,
+      optionCounts: { 0: count(0), 1: count(1), 2: count(2), 3: count(3) },
+      correctCount,
+      incorrectCount: 500 - correctCount,
+    });
+    expect(deliverEvent).toHaveBeenCalledTimes(1002);
+  }, 15000);
+
+  it("keeps all keys unchanged and emits nothing on a Redis write failure", async () => {
+    const redis = await getRedis();
+    const key = live.leaderboardKey("A");
+    await redis.set(key, "wrong-type");
+    await expect(close([answer("p1", [0, 2])])).rejects.toThrow(/WRONGTYPE/);
+    expect(await live.loadQuizState("A")).toMatchObject({ version: 0 });
+    expect(await live.readScore("A", "q1", "p1")).toBeNull();
+    expect(await live.readChart("A", "q1")).toBeNull();
+    expect(deliverEvent).not.toHaveBeenCalled();
+    await redis.del(key);
+    await close([answer("p1", [0, 2])]);
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      rank: 1,
+      score: 100,
+    });
+  });
+  it("recovers a lost Redis reply without a second score or success event", async () => {
+    const redis = await getRedis();
+    const scoped = redis.withAbortSignal(AbortSignal.timeout(2000));
+    const run = scoped.eval.bind(scoped);
+    const wrap = vi.spyOn(redis, "withAbortSignal").mockReturnValue(scoped);
+    const fail = vi
+      .spyOn(scoped, "eval")
+      .mockImplementationOnce(async (...args) => {
+        await run(...args);
+        throw new Error("Lost reply");
+      });
+    const responses = [answer("p1", [0, 1])];
+    try {
+      await expect(close(responses)).rejects.toThrow(/Lost reply/);
+    } finally {
+      fail.mockRestore();
+      wrap.mockRestore();
+    }
+    expect(requireSnapshot).toHaveBeenCalledWith("A");
+    await close(responses);
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      rank: 1,
+      score: 40,
+    });
+    expect(await live.loadQuizState("A")).toMatchObject({
+      version: 1,
+      aggregates: { participantCount: 1 },
+    });
+    expect(deliverEvent).not.toHaveBeenCalled();
+  });
+  it("rejects an invalid timed answer before committing a batch", async () => {
+    const timed = createPulseScoring(live, () => ({
+      ...deck,
+      settings: {
+        ...deck.settings,
+        scoring: { ...deck.settings.scoring, mode: "time_based" },
+      },
+    }));
+    await expect(
+      timed.scoreFinalResponses({
+        quizId: "A",
+        slideId: "q1",
+        handoffId: "close",
+        responses: [
+          {
+            ...answer("p1", [0, 1]),
+            remainingActiveMs: 10_000,
+            questionDurationMs: 20_000,
+          },
+          answer("p2", [0]),
+        ],
+      }),
+    ).rejects.toThrow(/timing/);
+    expect(await leaderboard.top("A")).toEqual([]);
+    expect(deliverEvent).not.toHaveBeenCalled();
+  });
+  it("finalizes empty slides once and returns zero counts", async () => {
+    await close([]);
+    await close([]);
+    expect(await live.finalized("A", "q1")).toBe(true);
+    expect(await service.readChart("A", "q1")).toMatchObject({
+      participantCount: 0,
+      optionCounts: { 0: 0, 1: 0, 2: 0, 3: 0 },
+    });
+    expect(await leaderboard.top("A")).toEqual([]);
+    expect(deliverEvent).toHaveBeenCalledTimes(1);
+  });
   it("accepts a reordered exact match for the same revision and rejects a conflicting final selection", async () => {
     await change("p1", 1, [2, 0]);
     await expect(close([answer("p1", [1])])).rejects.toThrow(/Conflicting/);
@@ -206,6 +333,12 @@ describe("locked scores and rankings", () => {
       }),
     );
     expect((await live.loadQuizState("A"))?.aggregates).toBeUndefined();
+    await close([answer("p1", [0, 2])]);
+    await expect(close([answer("p1", [1], 2)])).rejects.toThrow(/Inactive/);
+    expect(await leaderboard.standing("A", "p1")).toEqual({
+      rank: 1,
+      score: 100,
+    });
     await close([answer("p1", [1, 3], 1, "A", "q2")], "A", "q2", scorer);
     expect(await leaderboard.standing("A", "p1")).toEqual({
       rank: 1,

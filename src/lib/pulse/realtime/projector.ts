@@ -73,6 +73,7 @@ export type PulseSourceQuizState = {
 export type PulseEventAudience = "base" | PulseRoomAudience | "self";
 
 export type PulseSourceEvent = {
+  resultsInvalidated?: boolean;
   /** Server-only totals in hundredths, indexed by verified actor ID. */
   personalScores?: Record<string, string>;
   eventId: string;
@@ -283,15 +284,20 @@ export function projectEvent(
   } else if (event.type === "quiz.aggregates.updated") {
     if (event.payload.slideId !== undefined && !perms.canSeeHostEvents) {
       if (
-        !perms.canSeeSelfState ||
-        viewer.actor.kind !== "participant" ||
-        !event.personalScores ||
-        !Object.hasOwn(event.personalScores, viewer.actor.id)
-      )
-        return null;
-      type = "participant.scored";
-      payload = { score: Number(event.personalScores[viewer.actor.id]) / 100 };
-      if (!Number.isFinite(payload.score)) return null;
+        perms.canSeeSelfState &&
+        viewer.actor.kind === "participant" &&
+        event.personalScores &&
+        Object.hasOwn(event.personalScores, viewer.actor.id)
+      ) {
+        type = "participant.scored";
+        payload = {
+          score: Number(event.personalScores[viewer.actor.id]) / 100,
+        };
+        if (!Number.isFinite(payload.score)) return null;
+      } else if (event.resultsInvalidated) {
+        type = "quiz.results.updated";
+        payload = { slideId: event.payload.slideId, results: null };
+      } else return null;
     } else {
       const parsed = pulseAggregatesUpdatedEventSchema.shape.payload.safeParse(
         perms.canSeeHostEvents
@@ -360,6 +366,11 @@ export function projectEvent(
     }
   }
 
+  if (
+    event.resultsInvalidated &&
+    (type === "participant.scored" || type === "quiz.aggregates.updated")
+  )
+    payload.results = null;
   return {
     eventId: event.eventId,
     quizId: event.quizId,

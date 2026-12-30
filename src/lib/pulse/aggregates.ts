@@ -38,7 +38,7 @@ export function contribution(
   if (
     !Number.isSafeInteger(revision) ||
     revision < 1 ||
-    revision > 1_000_001 ||
+    revision > 99_999_999_999_999 ||
     !selectedOptions?.length
   )
     throw new RangeError("Invalid accepted response");
@@ -137,11 +137,20 @@ local changes = cjson.decode(ARGV[2])
 local final = ARGV[3] == '1'
 local floor = tonumber(ARGV[4])
 local closed = redis.call('HGET', KEYS[2], 'finalized')
+local invalidate = closed and source.presenterResults and source.presenterResults ~= cjson.null
 local showScores = final and ARGV[5] == '1'
 if closed and not final then return false end
 if ARGV[4] ~= '' and not floor then error('Invalid score floor') end
 if source.activeSlideId ~= chart.slideId or
    (source.status ~= 'live' and source.status ~= 'paused' and source.status ~= 'interaction_locked') then
+  if final and closed then
+    for _, encodedEntry in ipairs(changes) do
+      local entry = cjson.decode(encodedEntry)
+      local old = redis.call('HGET', KEYS[2], 'p:' .. entry.participantId)
+      if not old or cjson.decode(old).revision < entry.revision then error('Inactive Pulse question') end
+    end
+    return false
+  end
   if final then error('Inactive Pulse question') end
   return false
 end
@@ -180,6 +189,7 @@ for _, encodedEntry in ipairs(changes) do
       if option ~= entry.selectedOptions[i] then error('Conflicting Pulse response') end
     end
   end
+  if closed and not old then error('New response on a finalized Pulse question') end
   if newer then
     if old then count(old, -1) end
     count(entry, 1)
@@ -245,5 +255,6 @@ if #totals > 0 then redis.call('HSET', KEYS[4], unpack(totals)) end
 if #rankings > 0 then redis.call('ZADD', KEYS[3], unpack(rankings)) end
 redis.call('HSET', KEYS[1], 'version', string.format('%.0f', nextVersion), 'chart', encoded)
 if final then redis.call('HSET', KEYS[1], 'showParticipantScore', ARGV[5]) end
-return {nextVersion, encoded, encodedScores}
+if invalidate then redis.call('HSET', KEYS[1], 'resultsInvalidated', '1') end
+return {nextVersion, encoded, encodedScores, invalidate and 1 or 0}
 `;

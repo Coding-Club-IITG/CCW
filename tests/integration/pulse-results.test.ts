@@ -205,6 +205,47 @@ describe("authorized Pulse results", () => {
       ).toEqual(expected);
     }
     await expect(results.read(request)).rejects.toThrow(/Stale/);
+    await scorer.scoreFinalResponses({
+      quizId: "A",
+      slideId: "q1",
+      handoffId: "correction",
+      responses: [
+        {
+          quizId: "A",
+          slideId: "q1",
+          participantId: "record-0",
+          revision: 2,
+          selectedOptions: [0],
+          questionDurationMs: null,
+          remainingActiveMs: null,
+        },
+      ],
+    });
+    const correction = deliverEvent.mock.calls[2][0];
+    expect(projectEvent(viewer, correction)?.payload).toEqual({
+      score: -10,
+      results: null,
+    });
+    expect(projectEvent(screen, correction)?.payload).toEqual({
+      slideId: "q1",
+      results: null,
+    });
+    expect(projectEvent(host, correction)?.payload).toMatchObject({
+      results: null,
+      optionCounts: { 0: 3, 1: 0 },
+    });
+    expect(
+      projectSnapshot(viewer, (await live.loadQuizState("A", viewer.actor.id))!)
+        .state,
+    ).not.toHaveProperty("results");
+    const updated = await results.prepareReveal({ ...request, version: 3 });
+    await live.commit(
+      { ...op, expectedVersion: 3, idempotencyKey: "updated" },
+      () => updated,
+    );
+    expect((await live.loadQuizState("A"))?.presenterResults).toEqual({
+      optionCounts: { 0: 3, 1: 0 },
+    });
     expect(
       await live.commit(
         { ...op, expectedVersion: undefined, idempotencyKey: "late" },

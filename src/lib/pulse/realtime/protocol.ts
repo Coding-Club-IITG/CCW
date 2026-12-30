@@ -428,6 +428,7 @@ export const pulseAggregatesUpdatedEventSchema = z.strictObject({
   ...incrementalEventBase,
   type: z.literal("quiz.aggregates.updated"),
   payload: z.strictObject({
+    results: z.null().optional(),
     slideId: pulseIdSchema.optional(),
     participantCount: count,
     optionCounts: optionCounts.optional(),
@@ -440,7 +441,10 @@ export const pulseIncrementalEventSchema = z.discriminatedUnion("type", [
   z.strictObject({
     ...incrementalEventBase,
     type: z.literal("participant.scored"),
-    payload: z.strictObject({ score: z.number() }),
+    payload: z.strictObject({
+      score: z.number(),
+      results: z.null().optional(),
+    }),
   }),
   pulseResultsUpdatedEventSchema,
   pulseAggregatesUpdatedEventSchema,

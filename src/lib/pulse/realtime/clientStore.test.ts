@@ -106,6 +106,27 @@ afterEach(() => {
 });
 
 describe("snapshot and update ordering", () => {
+  it("clears an outdated reveal with a corrected personal score", async () => {
+    const { state, openAndJoin } = setup();
+    const transport = await openAndJoin(10, {
+      role: "participant",
+      state: {
+        results: { optionCounts: { 0: 4 } },
+        self: { displayName: "Player" },
+      },
+    });
+    transport.receive(
+      "pulse.event",
+      event(11, {
+        type: "participant.scored",
+        payload: { score: -10, results: null },
+      }),
+    );
+    expect(state().view).toMatchObject({
+      results: null,
+      self: { score: -10, displayName: "Player" },
+    });
+  });
   it("applies a revealed chart and clears it when the presenter hides results", async () => {
     const { state, openAndJoin } = setup();
     const transport = await openAndJoin(10, { role: "participant" });
