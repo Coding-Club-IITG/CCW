@@ -1,6 +1,9 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { io as createClient, type Socket as ClientSocket } from "socket.io-client";
+import {
+  io as createClient,
+  type Socket as ClientSocket,
+} from "socket.io-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -112,7 +115,8 @@ type FakeMembership = {
   removed?: boolean;
 };
 
-const servers: Array<{ http: HttpServer; socket: PulseSocketServerHandle }> = [];
+const servers: Array<{ http: HttpServer; socket: PulseSocketServerHandle }> =
+  [];
 const clients: ClientSocket[] = [];
 
 afterEach(async () => {
@@ -244,8 +248,7 @@ async function startFixtureServer() {
           ),
         };
       }
-      const actorId =
-        identity.kind === "guest" && id === "part-2" ? "P2" : id;
+      const actorId = identity.kind === "guest" && id === "part-2" ? "P2" : id;
       const viewer: PulseViewer = {
         quizId,
         actor: {
@@ -358,9 +361,9 @@ describe("Pulse Phase 4.2 Socket.IO server & authorization", () => {
 
     // Verify exact server-derived Socket.IO room counts.
     expect(socket.io.sockets.adapter.rooms.get("pulse:quiz:A")?.size).toBe(7);
-    expect(socket.io.sockets.adapter.rooms.get("pulse:quiz:A:hosts")?.size).toBe(
-      3,
-    ); // H x2 + PR (PV excluded!)
+    expect(
+      socket.io.sockets.adapter.rooms.get("pulse:quiz:A:hosts")?.size,
+    ).toBe(3); // H x2 + PR (PV excluded!)
     expect(
       socket.io.sockets.adapter.rooms.get("pulse:quiz:A:presenter")?.size,
     ).toBe(1); // PR only
@@ -415,11 +418,9 @@ describe("Pulse Phase 4.2 Socket.IO server & authorization", () => {
     const [pvAgg, p1Agg] = await Promise.all([pvAggP, p1AggP]);
     expect(pvAgg.payload).toEqual({
       participantCount: 2,
-      optionCounts: { "0": 1, "1": 1 },
     });
     expect(p1Agg.payload).toEqual({
       participantCount: 2,
-      optionCounts: { "0": 1, "1": 1 },
     });
 
     // Current permission enforcement on commands.

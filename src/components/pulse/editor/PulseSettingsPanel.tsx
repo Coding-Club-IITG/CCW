@@ -47,7 +47,7 @@ const MODE_LABELS: Record<(typeof PULSE_DELIVERY_MODES)[number], string> = {
 };
 const SCORING_MODE_LABELS: Record<PulseScoringMode, string> = {
   full: "Full points (100% for a correct answer)",
-  time_based: "Time-based (100% down to 50% at deadline)",
+  time_based: "Time-based",
 };
 
 // The design-doc rules behind each option that a delivery mode rules out.
@@ -572,8 +572,8 @@ export default function PulseSettingsPanel({
           name="settings.scoring.mode"
           hint={
             scoring.mode === "time_based"
-              ? "A correct answer earns 100% of its points when given instantly, falling linearly to 50% at the question's deadline; a wrong answer scores 0. Every scored question needs a timer."
-              : "A correct answer earns all of its points. There is no negative marking: a wrong answer or no answer scores 0."
+              ? "Credit falls from 100% to the minimum speed factor at the deadline. Every scored question needs a timer."
+              : "Correct answers earn full points. Configured penalties and partial credit apply per question."
           }
         >
           <select
@@ -591,7 +591,7 @@ export default function PulseSettingsPanel({
               disabled={!hostPaced}
               title={hostPaced ? undefined : TIME_BASED_RULE}
             >
-              Time-based (100% → 50%)
+              Time-based
             </option>
           </select>
         </Field>

@@ -120,7 +120,10 @@ export async function saveDeckOperations(
     );
 
   let config = readStoredConfig(quiz);
-  let slides = readStoredSlides(quiz.slides);
+  let slides = readStoredSlides(
+    quiz.slides,
+    config.settings.scoring.defaultPoints,
+  );
   // IDs survive insertions/deletions; array positions do not. Track the last content producer.
   const sources = new Map<
     string,

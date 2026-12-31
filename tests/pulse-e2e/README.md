@@ -53,3 +53,15 @@ Set `PULSE_TARGET_URL`, `PULSE_HARNESS_URL` (optional), `PULSE_SOCKET_PATH`, and
 PULSE_TEST_ENV=integrated PULSE_TARGET_URL=http://127.0.0.1:3077 PULSE_HARNESS_URL=http://127.0.0.1:3077/pulse/test-harness npx tsx tests/pulse-e2e/browserSuite.ts
 PULSE_TEST_ENV=integrated PULSE_TARGET_URL=http://127.0.0.1:3077 npx tsx tests/pulse-e2e/loadDriver.ts --rooms 3 --clients-per-room 500 --ramp-seconds 30
 ```
+
+## Pulse 5.5 live views (fixture-only)
+
+[liveViewsSuite.ts](./liveViewsSuite.ts) drives the dev preview page `/pulse/live-preview`, where the Host Control Centre, Presenter View and two Participant Live Views share one in-memory mock session (`src/lib/pulse/live/mockSession.ts`). It runs the issue's example (timed MCQ, one submitted and one unsent answer, pause, reconnect, resume, close, reveal), a lost acknowledgement, a slide change, a presenter hand-off and keyboard answering, checks the projector and participant payloads for private fields before reveal, and saves phone and projector screenshots.
+
+```bash
+pnpm test:pulse:live-views
+# or against a running dev server:
+PULSE_PREVIEW_URL=http://127.0.0.1:3000 pnpm test:pulse:live-views
+```
+
+Results go to `reports/live-views-fixture.{json,md}` and screenshots to `reports/live-views/`, separate from the 4.5 results above. These are fixture results only: the integrated run of a complete host-paced MCQ needs 5.1, 5.3 and 5.4 merged.

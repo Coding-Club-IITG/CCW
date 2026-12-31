@@ -1,12 +1,20 @@
 import {
+  projectTimer,
+  type PulseTimerState,
+} from "@/lib/pulse/timers/timerState";
+import {
   getViewerPermissions,
   resolveViewerKind,
   type PulseRoomAudience,
   type PulseViewer,
 } from "@/lib/pulse/realtime/permissions";
-import type {
-  PulseRealtimeQuizStatus,
-  PulseSnapshot,
+import {
+  pulsePresenterResultSchema,
+  pulseAggregatesUpdatedEventSchema,
+  pulseResultsUpdatedEventSchema,
+  type PulsePresenterResults,
+  type PulseRealtimeQuizStatus,
+  type PulseSnapshot,
 } from "@/lib/pulse/realtime/protocol";
 import type { PulseAnswerWindow } from "@/lib/pulse/responses/answerWindow";
 
@@ -30,6 +38,8 @@ export type PulseSourceQuestion = {
   options: string[];
   correctOptions: number[];
   answerRevealed: boolean;
+  /** Whether participants may pick more than one option. */
+  multipleAnswers?: boolean;
 };
 
 export type PulseSourceQaEntry = {
@@ -49,12 +59,19 @@ export type PulseSourceQuizState = {
   status: PulseRealtimeQuizStatus;
   activeSlideId?: string | null;
   answerRevealed?: boolean;
+  showParticipantScore?: boolean;
+  presenterResults?: PulsePresenterResults | null;
   question?: PulseSourceQuestion | null;
   aggregates?: {
+    slideId?: string;
     participantCount: number;
+    correctCount?: number;
+    incorrectCount?: number;
     optionCounts?: Record<string, number>;
   };
   participants?: PulseSourceParticipant[];
+  /** Pulse 5.2 server timers; clients receive `projectTimer` of it. */
+  timer?: PulseTimerState | null;
   qaEntries?: PulseSourceQaEntry[];
   /** Test-only counter value for Phase 4 transport tests. */
   counter?: number;
@@ -70,6 +87,9 @@ export type PulseSourceQuizState = {
 export type PulseEventAudience = "base" | PulseRoomAudience | "self";
 
 export type PulseSourceEvent = {
+  resultsInvalidated?: boolean;
+  /** Server-only totals in hundredths, indexed by verified actor ID. */
+  personalScores?: Record<string, string>;
   eventId: string;
   quizId: string;
   version: number;
@@ -97,6 +117,7 @@ function projectQuestion(
     prompt: question.prompt,
     options: [...question.options],
     answerRevealed: question.answerRevealed,
+    multipleAnswers: question.multipleAnswers ?? false,
     ...(includeAnswer ? { correctOptions: [...question.correctOptions] } : {}),
   };
 }
@@ -140,6 +161,10 @@ export function projectSnapshot(
     state.counter = source.counter;
   }
 
+  if (source.timer !== undefined) {
+    state.timer = projectTimer(source.timer);
+  }
+
   if (source.question !== undefined) {
     state.question = projectQuestion(
       source.question,
@@ -147,13 +172,23 @@ export function projectSnapshot(
     );
   }
 
-  if (source.aggregates && perms.canSeeAggregates) {
-    state.aggregates = {
-      participantCount: source.aggregates.participantCount,
-      ...(source.aggregates.optionCounts
-        ? { optionCounts: { ...source.aggregates.optionCounts } }
-        : {}),
-    };
+  if (source.presenterResults && perms.canSeeAggregates) {
+    const results = pulsePresenterResultSchema.safeParse(
+      source.presenterResults,
+    );
+    if (results.success) state.results = results.data;
+  }
+  if (
+    source.aggregates &&
+    perms.canSeeAggregates &&
+    (!source.aggregates.slideId || perms.canSeeHostEvents)
+  ) {
+    const chart = pulseAggregatesUpdatedEventSchema.shape.payload.safeParse(
+      perms.canSeeHostEvents
+        ? source.aggregates
+        : { participantCount: source.aggregates.participantCount },
+    );
+    if (chart.success) state.aggregates = chart.data;
   }
 
   if (source.qaEntries) {
@@ -182,14 +217,14 @@ export function projectSnapshot(
   // Personal state: strictly restricted to the authenticated participant themselves.
   // Never includes emails, other participants' records, or registration responses.
   if (perms.canSeeSelfState && source.participants) {
-    const mine = source.participants.find(
-      (p) => p.actorId === viewer.actor.id,
-    );
-    if (mine) {
+    const mine = source.participants.find((p) => p.actorId === viewer.actor.id);
+    if (mine && !mine.blocked && !mine.removed) {
       state.self = {
         participantId: mine.participantId,
         displayName: mine.displayName,
-        ...(mine.score !== undefined ? { score: mine.score } : {}),
+        ...(source.showParticipantScore && mine.score !== undefined
+          ? { score: mine.score }
+          : {}),
         ...(mine.selectedOptions !== undefined
           ? { selectedOptions: [...mine.selectedOptions] }
           : {}),
@@ -235,7 +270,6 @@ const PUBLIC_STATE_EVENT_KEYS = new Set([
   "delta",
   "value",
   "participantCount",
-  "optionCounts",
 ]);
 
 /**
@@ -258,8 +292,41 @@ export function projectEvent(
   const perms = getViewerPermissions(viewer);
 
   let payload: Record<string, unknown>;
+  let type = event.type;
 
-  if (event.type === "quiz.state.changed") {
+  if (event.type === "quiz.results.updated") {
+    const parsed = pulseResultsUpdatedEventSchema.shape.payload.safeParse(
+      event.payload,
+    );
+    if (!parsed.success || !perms.canSeeAggregates) return null;
+    payload = parsed.data;
+  } else if (event.type === "quiz.aggregates.updated") {
+    if (event.payload.slideId !== undefined && !perms.canSeeHostEvents) {
+      if (
+        perms.canSeeSelfState &&
+        viewer.actor.kind === "participant" &&
+        event.personalScores &&
+        Object.hasOwn(event.personalScores, viewer.actor.id)
+      ) {
+        type = "participant.scored";
+        payload = {
+          score: Number(event.personalScores[viewer.actor.id]) / 100,
+        };
+        if (!Number.isFinite(payload.score)) return null;
+      } else if (event.resultsInvalidated) {
+        type = "quiz.results.updated";
+        payload = { slideId: event.payload.slideId, results: null };
+      } else return null;
+    } else {
+      const parsed = pulseAggregatesUpdatedEventSchema.shape.payload.safeParse(
+        perms.canSeeHostEvents
+          ? event.payload
+          : { participantCount: event.payload.participantCount },
+      );
+      if (!parsed.success) return null;
+      payload = parsed.data;
+    }
+  } else if (event.type === "quiz.state.changed") {
     payload = { status: event.payload.status };
   } else if (event.type === "counter.incremented") {
     payload = {
@@ -280,6 +347,16 @@ export function projectEvent(
         perms.canSeeAnonymousAuthor,
       ),
     };
+  } else if (event.type === "participant.scored") {
+    if (
+      event.audience !== "self" ||
+      !perms.canSeeSelfState ||
+      event.payload.showParticipantScore !== true ||
+      typeof event.payload.score !== "number" ||
+      !Number.isFinite(event.payload.score)
+    )
+      return null;
+    payload = { score: event.payload.score };
   } else if (event.audience === "self") {
     // Target actor already verified above; strip any server-only / email / registration fields.
     payload = Object.fromEntries(
@@ -308,11 +385,16 @@ export function projectEvent(
     }
   }
 
+  if (
+    event.resultsInvalidated &&
+    (type === "participant.scored" || type === "quiz.aggregates.updated")
+  )
+    payload.results = null;
   return {
     eventId: event.eventId,
     quizId: event.quizId,
     version: event.version,
-    type: event.type,
+    type,
     serverTime: event.serverTime,
     ...(event.prevVisibleVersion !== undefined
       ? { prevVisibleVersion: event.prevVisibleVersion }

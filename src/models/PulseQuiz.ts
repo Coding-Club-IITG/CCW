@@ -170,6 +170,11 @@ const SettingsSchema = new Schema(
       perQuestionEnabled: { type: Boolean, default: true },
     },
     scoring: {
+      defaultPoints: Number,
+      penalty: Number,
+      partialCredit: Boolean,
+      minimumSpeedFactor: Number,
+      scoreFloor: Number,
       mode: {
         type: String,
         enum: PULSE_SCORING_MODES,

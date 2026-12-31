@@ -1,5 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import {
+  APPLY_RESULTS,
+  type Contribution,
+  type PulseChart,
+} from "../aggregates";
+
 import type {
   PulseCommandExecutionContext,
   PulseCommandExecutionResult,
@@ -21,7 +27,7 @@ import {
   type PulseVerifiedActor,
 } from "./protocol";
 
-async function liveRedis() {
+export async function liveRedis() {
   const { client, signal } = await getRedisWithTimeout(
     PULSE_IDEMPOTENCY_DEFAULTS.redisTimeoutMs,
   );
@@ -38,6 +44,7 @@ type Operation = {
 type Receipt = { payloadHash: string; outcome: PulseStoredOutcome };
 
 export type PulseChange = {
+  expectedVersion?: number;
   patch: Partial<Content>;
   event: Pick<
     PulseSourceEvent,
@@ -58,6 +65,7 @@ local receipt = redis.call('GET', KEYS[2])
 if receipt then return receipt end
 if redis.call('HGET', KEYS[1], 'version') ~= ARGV[1] then return 0 end
 redis.call('HSET', KEYS[1], 'version', ARGV[2], 'source', ARGV[3])
+redis.call('HDEL', KEYS[1], 'resultsInvalidated')
 redis.call('SET', KEYS[2], ARGV[4], 'EX', ARGV[5])
 return 1`;
 
@@ -141,15 +149,66 @@ export function createPulseLiveState(options: {
 
   async function loadQuizState(
     quizId: string,
+    actorId?: string,
   ): Promise<PulseSourceQuizState | null> {
     const redis = await liveRedis();
-    const [version, source] = await redis.hmGet(stateKey(quizId), [
-      "version",
-      "source",
-    ]);
+    const [version, source, chart, showScore, invalidated, totals] = actorId
+      ? ((await redis.eval(
+          `
+      local state = redis.call('HMGET', KEYS[1], 'version', 'source', 'chart', 'showParticipantScore', 'resultsInvalidated')
+      if state[4] == '1' and state[2] then
+        state[6] = {}
+        for _, p in ipairs(cjson.decode(state[2]).participants or {}) do
+          if p.actorId == ARGV[1] and not p.removed and not p.blocked then
+            local score = redis.call('ZSCORE', KEYS[2], p.participantId)
+            if score then state[6] = {p.participantId, score} end
+            break
+          end
+        end
+      end
+      return state
+    `,
+          {
+            keys: [stateKey(quizId), leaderboardKey(quizId)],
+            arguments: [actorId],
+          },
+        )) as [
+          string | null,
+          string | null,
+          string | null,
+          string | null,
+          string | null,
+          string[]?,
+        ])
+      : await redis.hmGet(stateKey(quizId), [
+          "version",
+          "source",
+          "chart",
+          "showParticipantScore",
+          "resultsInvalidated",
+        ]);
     if (version === null && source === null) return null;
     if (!source || !version) throw new Error("Incomplete Pulse state");
     const state: Content = JSON.parse(source);
+    if (invalidated) delete state.presenterResults;
+    if (showScore !== null) state.showParticipantScore = showScore === "1";
+    if (totals && state.participants) {
+      for (const participant of state.participants)
+        participant.score =
+          participant.participantId === totals[0]
+            ? Number(totals[1]) / 100
+            : undefined;
+    }
+    if (
+      state.aggregates?.slideId &&
+      state.aggregates.slideId !== state.activeSlideId
+    )
+      delete state.aggregates;
+    if (chart) {
+      const aggregates: PulseChart = JSON.parse(chart);
+      if (aggregates.slideId === state.activeSlideId)
+        state.aggregates = aggregates;
+    }
     pulseRealtimeQuizStatusSchema.parse(state.status);
     return {
       ...state,
@@ -202,8 +261,23 @@ export function createPulseLiveState(options: {
           return reject("PULSE_VERSION_CONFLICT");
         }
         const change = reduce(current);
-        if (!change) return reject("PULSE_VERSION_CONFLICT");
+        if (
+          !change ||
+          (change.expectedVersion !== undefined &&
+            change.expectedVersion !== previous)
+        )
+          return reject("PULSE_VERSION_CONFLICT");
         const next = { ...content, ...change.patch };
+        if (
+          next.activeSlideId !== current.activeSlideId &&
+          change.patch.presenterResults === undefined
+        )
+          delete next.presenterResults;
+        if (
+          next.activeSlideId !== current.activeSlideId &&
+          change.patch.aggregates === undefined
+        )
+          delete next.aggregates;
         pulseRealtimeQuizStatusSchema.parse(next.status);
         pulseEventTypeSchema.parse(change.event.type);
         const version = pulseVersionSchema.parse(previous + 1);
@@ -241,5 +315,96 @@ export function createPulseLiveState(options: {
     );
   }
 
-  return { initialize, loadQuizState, commit, reconcile };
+  function commitResults(
+    quizId: string,
+    chart: PulseChart,
+    entries: readonly Contribution[],
+    final?: { floorCents: number | null; showParticipantScore: boolean },
+  ) {
+    return serialize(quizId, async () => {
+      const redis = await liveRedis();
+      try {
+        const result = (await redis.eval(APPLY_RESULTS, {
+          keys: [
+            stateKey(quizId),
+            resultKey(quizId, chart.slideId),
+            leaderboardKey(quizId),
+            root(quizId) + ":totals",
+          ],
+          arguments: [
+            JSON.stringify(chart),
+            JSON.stringify(entries.map((entry) => JSON.stringify(entry))),
+            final ? "1" : "0",
+            String(final?.floorCents ?? ""),
+            final?.showParticipantScore ? "1" : "0",
+          ],
+        })) as [number, string, string, number] | null;
+        if (!result) return false;
+        const [version, payload, scores, invalidated] = result;
+        const personalScores: Record<string, string> = JSON.parse(scores);
+        options.deliverEvent({
+          quizId,
+          version,
+          serverTime: now(),
+          eventId: randomUUID(),
+          type: "quiz.aggregates.updated",
+          audience:
+            invalidated || Object.keys(personalScores).length
+              ? "base"
+              : "hosts",
+          resultsInvalidated: invalidated === 1,
+          personalScores,
+          payload: JSON.parse(payload),
+        });
+        return true;
+      } catch (error) {
+        options.requireSnapshot(quizId);
+        throw error;
+      }
+    });
+  }
+
+  const leaderboardKey = (quizId: string) => root(quizId) + ":leaderboard";
+  const resultKey = (quizId: string, slideId: string) =>
+    root(quizId) + ":aggregates:" + pulseIdSchema.parse(slideId);
+  async function readScore(
+    quizId: string,
+    slideId: string,
+    participantId: string,
+  ) {
+    const redis = await liveRedis();
+    const raw = await redis.hGet(
+      resultKey(quizId, slideId),
+      "p:" + pulseIdSchema.parse(participantId),
+    );
+    if (!raw) return null;
+    const { revision, score } = JSON.parse(raw) as Contribution;
+    return score ? { revision, ...score } : null;
+  }
+  async function readChart(quizId: string, slideId: string) {
+    const redis = await liveRedis();
+    const raw = await redis.hGet(resultKey(quizId, slideId), "chart");
+    return raw ? (JSON.parse(raw) as PulseChart) : null;
+  }
+
+  async function finalized(quizId: string, slideId: string) {
+    const redis = await liveRedis();
+    return (await redis.hGet(resultKey(quizId, slideId), "finalized")) === "1";
+  }
+
+  return {
+    initialize,
+    loadQuizState,
+    commit,
+    reconcile,
+    commitResults,
+    readScore,
+    leaderboardKey,
+    finalized,
+    readChart,
+  };
+}
+
+export function pulseLiveKeyRoot(quizId: string, keyPrefix = "pulse") {
+  return `${keyPrefix}:{${pulseIdSchema.parse(quizId)}}`;
 }

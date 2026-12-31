@@ -6,16 +6,16 @@ All types and Zod validators are exported from `@/lib/pulse/realtime`.
 
 ## Message Directions & Required Fields
 
-| Message `type` | Direction | Required Fields | Optional Fields |
-|---|---|---|---|
-| `pulse.join` | client → server | `type`, `quizId`, `requestId` | `lastSeenVersion` |
-| `pulse.snapshot.request` | client → server | `type`, `quizId`, `requestId` | `lastSeenVersion` |
-| `pulse.command` | client → server | `type`, `quizId`, `requestId`, `idempotencyKey`, `command`, `payload` | `expectedVersion` |
-| `pulse.ack` (success) | server → client | `type`, `ok: true`, `requestId`, `serverTime` | `quizId`, `idempotencyKey`, `command`, `version`, `replayed`, `result` |
-| `pulse.ack` (failure) | server → client | `type`, `ok: false`, `requestId`, `serverTime`, `error` | `quizId`, `idempotencyKey`, `command`, `replayed` |
-| `pulse.snapshot` | server → client | `type`, `version`, `serverTime`, `quiz: { status }` | `quizId`, `requestId`, `state` |
-| `snapshot.required` | server → client | `type`, `quizId`, `reason`, `serverTime` | `currentVersion`, `lastSeenVersion`, `requestId` |
-| Incremental event (`quiz.state.changed`, `counter.incremented`, ...) | server → client | `eventId`, `quizId`, `version`, `type`, `serverTime`, `payload` | `prevVisibleVersion` |
+| Message `type`                                                       | Direction       | Required Fields                                                       | Optional Fields                                                        |
+| -------------------------------------------------------------------- | --------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `pulse.join`                                                         | client → server | `type`, `quizId`, `requestId`                                         | `lastSeenVersion`                                                      |
+| `pulse.snapshot.request`                                             | client → server | `type`, `quizId`, `requestId`                                         | `lastSeenVersion`                                                      |
+| `pulse.command`                                                      | client → server | `type`, `quizId`, `requestId`, `idempotencyKey`, `command`, `payload` | `expectedVersion`                                                      |
+| `pulse.ack` (success)                                                | server → client | `type`, `ok: true`, `requestId`, `serverTime`                         | `quizId`, `idempotencyKey`, `command`, `version`, `replayed`, `result` |
+| `pulse.ack` (failure)                                                | server → client | `type`, `ok: false`, `requestId`, `serverTime`, `error`               | `quizId`, `idempotencyKey`, `command`, `replayed`                      |
+| `pulse.snapshot`                                                     | server → client | `type`, `version`, `serverTime`, `quiz: { status }`                   | `quizId`, `requestId`, `state`                                         |
+| `snapshot.required`                                                  | server → client | `type`, `quizId`, `reason`, `serverTime`                              | `currentVersion`, `lastSeenVersion`, `requestId`                       |
+| Incremental event (`quiz.state.changed`, `counter.incremented`, ...) | server → client | `eventId`, `quizId`, `version`, `type`, `serverTime`, `payload`       | `prevVisibleVersion`                                                   |
 
 All schemas use `z.strictObject`: unknown fields, server-only data (e.g.
 answer keys, editor lock tokens, emails, raw registration answers), and
@@ -83,18 +83,21 @@ Redis keys are scoped strictly to:
 ## Sample Packets
 
 Success:
+
 ```json
 { "type": "pulse.command", "quizId": "A", "requestId": "r1", "idempotencyKey": "k1", "command": "counter.increment", "payload": { "delta": 1 } }
 { "type": "pulse.ack", "ok": true, "quizId": "A", "requestId": "r1", "idempotencyKey": "k1", "command": "counter.increment", "version": 1, "serverTime": "2026-12-22T10:00:01Z", "replayed": false, "result": { "value": 1, "delta": 1 } }
 ```
 
 Retry after dropped reply (same `idempotencyKey`, new `requestId`):
+
 ```json
 { "type": "pulse.command", "quizId": "A", "requestId": "r2", "idempotencyKey": "k1", "command": "counter.increment", "payload": { "delta": 1 } }
 { "type": "pulse.ack", "ok": true, "quizId": "A", "requestId": "r2", "idempotencyKey": "k1", "command": "counter.increment", "version": 1, "serverTime": "2026-12-22T10:00:01Z", "replayed": true, "result": { "value": 1, "delta": 1 } }
 ```
 
 Reused key with different payload:
+
 ```json
 { "type": "pulse.command", "quizId": "A", "requestId": "r3", "idempotencyKey": "k1", "command": "counter.increment", "payload": { "delta": 2 } }
 { "type": "pulse.ack", "ok": false, "quizId": "A", "requestId": "r3", "idempotencyKey": "k1", "command": "counter.increment", "serverTime": "2026-12-22T10:00:02Z", "replayed": false, "error": { "code": "PULSE_IDEMPOTENCY_CONFLICT", "message": "This idempotencyKey was already used with a different payload.", "retryable": false } }
@@ -143,6 +146,7 @@ Use `evaluateVersionContinuity({ lastVersion, incomingVersion, prevVisibleVersio
 
 Example: participant is at v11. Host performs a private action at v12. Next
 public event arrives at v13:
+
 - With `prevVisibleVersion: 11`: participant catches up cleanly to v13.
 - Without `prevVisibleVersion` (or after a missed v12 public event): client
   treats `11 -> 13` as a gap and requests a fresh authorized snapshot.
@@ -232,3 +236,33 @@ a new snapshot. There is no cross-process fan-out or persistent replay log.
 
 Run the integration tests against a local disposable Redis database with
 `pnpm exec vitest run pulse-realtime src/lib/pulse/realtime`.
+
+## Phase 5.4 scoring and result delivery
+
+Pass the same live state and frozen host-paced deck lookup to
+`createPulseScoring` and `createPulseResults`. The answer service calls
+`onResponseChanged` for accepted edits and `scoreFinalResponses` for locked
+answers. The latter reconciles missed chart updates and uses the server's
+`remainingActiveMs` and `questionDurationMs`. The live participant directory
+maps verified actor IDs to participant record IDs for private score delivery.
+
+Scoring version `v1` rounds earned credit once to the nearest hundredth,
+with halves rounded up, then subtracts penalties. An incorrect nonempty
+exact-match answer incurs one penalty. A partial-credit answer incurs one
+penalty per wrong selection. The optional floor applies to the cumulative
+score. The Redis sorted set `pulse:{quizId}:leaderboard` stores integer
+hundredths. Equal scores share the rank determined by the number of strictly
+higher totals. The result provider converts scores to points.
+
+The hash `pulse:{quizId}:aggregates:{slideId}` holds the chart, finalization
+marker and the latest contribution per participant. `liveState.readScore`
+provides the revision, version and breakdown for checkpointing. A configured
+floor also requires `pulse:{quizId}:totals` for unclamped totals. Retain these
+keys for retries until the quiz is complete and checkpointed, then remove
+them with the quiz's live state.
+
+The existing versioned queue publishes `quiz.aggregates.updated` to hosts.
+When enabled, participants receive their own `participant.scored` at that
+version. The presenter uses `results.read` for authorized reveals. Only the
+committed chart or public ranking reaches the audience. A correction after
+reveal clears outdated results until the presenter reveals them again.

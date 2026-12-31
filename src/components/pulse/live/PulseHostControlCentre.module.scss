@@ -1,0 +1,178 @@
+@use "@/styles/mixins" as *;
+
+.page {
+  @include page-container;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-block: 2rem 3rem;
+}
+
+.header {
+  @include standard-page-header(true, 0);
+  align-items: center;
+}
+
+.kicker {
+  @include standard-page-kicker(0 0 0.5rem);
+  color: var(--primary);
+}
+
+.title {
+  @include standard-page-title(0);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.statusBadge {
+  @include badge-info;
+}
+
+.roleBadge {
+  @include badge-neutral;
+}
+
+.grid {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+
+  @media (min-width: 900px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (min-width: 1200px) {
+    grid-template-columns: 18rem 18rem minmax(0, 1fr);
+  }
+}
+
+.panel {
+  @include card(1.25rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.stage {
+  @media (min-width: 900px) and (max-width: 1199px) {
+    grid-column: 1 / -1;
+  }
+}
+
+.panelHeading {
+  @include micro-label($text-xs, 0.08em, var(--foreground-strong));
+  margin: 0;
+}
+
+.roomCode {
+  @include display-type(2.75rem, 0.12em);
+  margin: 0;
+}
+
+.joinLink {
+  @include metadata($text-sm, var(--foreground));
+  overflow-wrap: anywhere;
+}
+
+.qr {
+  max-width: 100%;
+  height: auto;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+
+  dt {
+    @include micro-label;
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.presenterLink {
+  @include btn-base;
+  @include btn-secondary-skin;
+  @include focus-ring;
+  align-self: flex-start;
+  padding: $btn-md;
+  text-decoration: none;
+}
+
+.presenterLine {
+  margin: 0;
+  font-weight: 700;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.handoff {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.label {
+  @include micro-label;
+}
+
+.select {
+  @include form-control;
+  @include focus-ring;
+  flex: 1;
+  min-width: 10rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.stageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.prompt {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  @include metadata;
+  margin: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.srOnly {
+  @include sr-only;
+}
