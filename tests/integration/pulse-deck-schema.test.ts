@@ -117,6 +117,14 @@ describe("PulseQuiz deck persistence", () => {
 
   it("persists a typed deck and retrieves it unchanged", async () => {
     const config = defaultPulseConfig();
+    config.settings.scoring = {
+      mode: "full",
+      penalty: 10,
+      defaultPoints: 70,
+      partialCredit: true,
+      minimumSpeedFactor: 0.25,
+      scoreFloor: 0,
+    };
     const slides = [
       {
         slideId: "s1",
@@ -135,6 +143,9 @@ describe("PulseQuiz deck persistence", () => {
           multipleAnswers: false,
           poll: false,
           points: 50,
+          penalty: 0,
+          partialCredit: false,
+          minimumSpeedFactor: 0.75,
           timerSeconds: 30,
         },
       },
@@ -148,6 +159,7 @@ describe("PulseQuiz deck persistence", () => {
     });
     const found = await PulseQuiz.findById(quiz._id).lean();
     expect(found?.deckVersion).toBe(0);
+    expect(found?.settings.scoring).toEqual(config.settings.scoring);
     expect(readStoredSlides(found?.slides)).toEqual(slides);
   });
 });

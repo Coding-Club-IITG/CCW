@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-import { PULSE_QUIZ_STATUSES } from "@/lib/pulse/constants";
+import { PULSE_DECK_LIMITS, PULSE_QUIZ_STATUSES } from "@/lib/pulse/constants";
 
 /* ---------- Identifiers & timestamps ---------- */
 
@@ -85,6 +85,11 @@ export const PULSE_REALTIME_ERROR_CODES = [
   "PULSE_VERSION_CONFLICT",
   "PULSE_PRESENTER_OCCUPIED",
   "PULSE_RATE_LIMITED",
+  // Answer submission (Phase 5.3); codes from the design doc's error list.
+  "PULSE_QUIZ_PAUSED",
+  "PULSE_DEADLINE_EXPIRED",
+  "PULSE_SLIDE_CHANGED",
+  "PULSE_ALREADY_SUBMITTED",
 ] as const;
 export type PulseRealtimeErrorCode =
   (typeof PULSE_REALTIME_ERROR_CODES)[number];
@@ -201,6 +206,38 @@ export const PULSE_REALTIME_ERROR_SPECS: Readonly<
     recovery: "backoff_and_retry",
     description: "Too many messages sent in a short window.",
   },
+  PULSE_QUIZ_PAUSED: {
+    code: "PULSE_QUIZ_PAUSED",
+    status: 409,
+    retryable: true,
+    recovery: "retry_same_key",
+    description:
+      "The quiz is paused. Retry the same action with the same idempotencyKey once it resumes.",
+  },
+  PULSE_DEADLINE_EXPIRED: {
+    code: "PULSE_DEADLINE_EXPIRED",
+    status: 409,
+    retryable: false,
+    recovery: "fix_and_do_not_retry",
+    description:
+      "The answer window has ended or responses for this question are closed.",
+  },
+  PULSE_SLIDE_CHANGED: {
+    code: "PULSE_SLIDE_CHANGED",
+    status: 409,
+    retryable: false,
+    recovery: "request_snapshot",
+    description:
+      "The submission targets a question that is no longer the active one.",
+  },
+  PULSE_ALREADY_SUBMITTED: {
+    code: "PULSE_ALREADY_SUBMITTED",
+    status: 409,
+    retryable: false,
+    recovery: "fix_and_do_not_retry",
+    description:
+      "A response for this question is already locked and cannot be changed.",
+  },
 };
 
 export const pulseRealtimeErrorSchema = z.strictObject({
@@ -260,6 +297,9 @@ export const PULSE_MESSAGE_DIRECTIONS = {
   "pulse.snapshot": "server->client",
   "snapshot.required": "server->client",
   "quiz.state.changed": "server->client",
+  "quiz.aggregates.updated": "server->client",
+  "quiz.results.updated": "server->client",
+  "participant.scored": "server->client",
   "counter.incremented": "server->client",
 } as const;
 
@@ -391,6 +431,20 @@ export type PulseQuizStateChangedEvent = z.infer<
   typeof pulseQuizStateChangedEventSchema
 >;
 
+/** Pulse 5.2: a timer transition (start, slide change, pause, resume, expiry, stop). */
+export const pulseTimerUpdatedEventSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("quiz.timer.updated"),
+  payload: z.strictObject({
+    status: pulseRealtimeQuizStatusSchema,
+    /** `projectTimer` output: deadlines and remaining times, never server-only state. */
+    timer: pulsePayloadObjectSchema.nullable(),
+  }),
+});
+export type PulseTimerUpdatedEvent = z.infer<
+  typeof pulseTimerUpdatedEventSchema
+>;
+
 /** Test-only counter event used to verify idempotency and single-broadcast semantics. */
 export const pulseCounterIncrementedEventSchema = z.strictObject({
   ...incrementalEventBase,
@@ -410,18 +464,26 @@ const pulsePresenterChangedSchema = z.strictObject({
   payload: z.strictObject({ activePresenterId: pulseIdSchema.nullable() }),
 });
 
+const count = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(PULSE_DECK_LIMITS.maxParticipants);
+const optionCounts = z.record(z.string().regex(/^\d+$/), count);
 export const pulsePresenterResultSchema = z.strictObject({
-  optionCounts: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  optionCounts: optionCounts.optional(),
   rankings: z
     .array(
       z.strictObject({
         rank: z.number().int().positive(),
-        displayName: z.string(),
+        displayName: z.string().min(1),
         score: z.number(),
       }),
     )
+    .max(PULSE_DECK_LIMITS.maxParticipants)
     .optional(),
 });
+export type PulsePresenterResults = z.infer<typeof pulsePresenterResultSchema>;
 
 const pulsePresenterTransitionSchema = z.strictObject({
   ...incrementalEventBase,
@@ -447,7 +509,40 @@ const pulsePresenterTransitionSchema = z.strictObject({
   }),
 });
 
+export const pulseResultsUpdatedEventSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("quiz.results.updated"),
+  payload: z.strictObject({
+    slideId: pulseIdSchema.nullable(),
+    results: pulsePresenterResultSchema.nullable(),
+  }),
+});
+
+export const pulseAggregatesUpdatedEventSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("quiz.aggregates.updated"),
+  payload: z.strictObject({
+    results: z.null().optional(),
+    slideId: pulseIdSchema.optional(),
+    participantCount: count,
+    optionCounts: optionCounts.optional(),
+    correctCount: count.optional(),
+    incorrectCount: count.optional(),
+  }),
+});
+
 export const pulseIncrementalEventSchema = z.discriminatedUnion("type", [
+  pulseTimerUpdatedEventSchema,
+  z.strictObject({
+    ...incrementalEventBase,
+    type: z.literal("participant.scored"),
+    payload: z.strictObject({
+      score: z.number(),
+      results: z.null().optional(),
+    }),
+  }),
+  pulseResultsUpdatedEventSchema,
+  pulseAggregatesUpdatedEventSchema,
   pulseQuizStateChangedEventSchema,
   pulseCounterIncrementedEventSchema,
   pulsePresenterChangedSchema,
@@ -631,9 +726,7 @@ export function evaluateVersionContinuity(input: {
 export function parsePulseMessage<T>(
   schema: z.ZodType<T>,
   input: unknown,
-):
-  | { ok: true; data: T }
-  | { ok: false; error: PulseRealtimeError } {
+): { ok: true; data: T } | { ok: false; error: PulseRealtimeError } {
   const parsed = schema.safeParse(input);
   if (parsed.success) return { ok: true, data: parsed.data };
   const fields: Record<string, string[]> = {};

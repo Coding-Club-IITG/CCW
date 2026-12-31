@@ -122,6 +122,9 @@ importers:
       socket.io:
         specifier: ^4.8.4
         version: 4.8.4(supports-color@10.2.2)
+      socket.io-client:
+        specifier: ^4.8.4
+        version: 4.8.4
       web-push:
         specifier: ^3.6.7
         version: 3.6.7(supports-color@10.2.2)
@@ -168,9 +171,6 @@ importers:
       prettier:
         specifier: ^3.9.6
         version: 3.9.6
-      socket.io-client:
-        specifier: ^4.8.4
-        version: 4.8.4
       tsx:
         specifier: ^4.23.12
         version: 4.23.12

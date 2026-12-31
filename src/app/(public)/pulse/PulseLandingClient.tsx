@@ -8,9 +8,23 @@ import Button from "@/components/shared/Button";
 import PulseRegistrationForm from "@/components/pulse/PulseRegistrationForm";
 import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/pulse/constants";
 import { readAppResult } from "@/lib/api/result";
-import { PULSE_ENTRY_MESSAGES } from "@/lib/pulse/roomLookup";
+import type { PulseRegistrationDto } from "@/lib/pulse/participantRegistration";
+import type { PulseRegistrationAnswers } from "@/lib/pulse/registrationSchemas";
+import {
+  PULSE_ENTRY_MESSAGES,
+  type PulseEntryState,
+} from "@/lib/pulse/roomLookup";
 import type { PulseRoomLookupDto } from "@/app/api/pulse/room/[roomCode]/route";
 import styles from "./PulseLanding.module.scss";
+import PulseParticipantLiveClient from "./PulseParticipantLiveClient";
+
+/** Entry states where a registered participant follows the live quiz. */
+const LIVE_ENTRIES = new Set<PulseEntryState>([
+  "waiting",
+  "live",
+  "paused",
+  "interaction_locked",
+]);
 
 export default function PulseLandingClient() {
   const router = useRouter();
@@ -47,6 +61,10 @@ function JoinRoom({
   const [attempt, setAttempt] = useState(0);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [registrationErrors, setRegistrationErrors] = useState<
+    Record<string, string[]>
+  >({});
 
   useEffect(() => {
     if (!code) {
@@ -109,6 +127,51 @@ function JoinRoom({
     setSigningIn(false);
   }
 
+  async function handleRegister(answers: PulseRegistrationAnswers) {
+    if (!code || registering) return;
+    setRegistering(true);
+    setRegistrationErrors({});
+    try {
+      const response = await fetch(`/api/pulse/room/${code}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers }),
+      });
+      const result = await readAppResult<PulseRegistrationDto>(response);
+      if (result.ok) {
+        // Reload the room so the live view gets the quiz to join.
+        setAttempt((value) => value + 1);
+        setLookup((current) =>
+          current
+            ? {
+                title: current.title,
+                roomCode: current.roomCode,
+                status: result.data.entry === "live" ? "live" : current.status,
+                scheduledAt: current.scheduledAt,
+                timezone: current.timezone,
+                entry: result.data.entry,
+                visibleName: result.data.visibleName,
+              }
+            : current,
+        );
+      } else if (result.error.code === "UNAUTHENTICATED") {
+        setLookup(null);
+        setNeedsSignIn(true);
+      } else {
+        setRegistrationErrors(
+          result.error.code === "VALIDATION_ERROR" && result.error.fields
+            ? result.error.fields
+            : { _form: [result.error.message] },
+        );
+      }
+    } catch {
+      setRegistrationErrors({
+        _form: ["Unable to connect. Please check your connection."],
+      });
+    }
+    setRegistering(false);
+  }
+
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (loading) return;
@@ -126,6 +189,21 @@ function JoinRoom({
     } else {
       navigate(normalized);
     }
+  }
+
+  if (
+    lookup &&
+    lookup.entry !== "registration" &&
+    lookup.quizId &&
+    LIVE_ENTRIES.has(lookup.entry)
+  ) {
+    return (
+      <PulseParticipantLiveClient
+        quizId={lookup.quizId}
+        title={lookup.title}
+        visibleName={lookup.visibleName ?? null}
+      />
+    );
   }
 
   const isPreLobby = lookup?.entry === "pre_lobby";
@@ -155,11 +233,18 @@ function JoinRoom({
             )}
           </div>
         ) : (
-          <p className={styles.lead}>
-            {lookup
-              ? PULSE_ENTRY_MESSAGES[lookup.entry]
-              : "Join a quiz using its room code."}
-          </p>
+          <>
+            <p className={styles.lead}>
+              {lookup
+                ? PULSE_ENTRY_MESSAGES[lookup.entry]
+                : "Join a quiz using its room code."}
+            </p>
+            {lookup?.entry !== "registration" && lookup?.visibleName && (
+              <p className={styles.hint}>
+                You&apos;re registered as <strong>{lookup.visibleName}</strong>
+              </p>
+            )}
+          </>
         )}
       </header>
       {needsSignIn && (
@@ -185,9 +270,15 @@ function JoinRoom({
             Registration form
           </h2>
           <p className={styles.hint}>
-            Registration submission is not yet available.
+            Check your answers: registration can&apos;t be edited after you
+            submit.
           </p>
-          <PulseRegistrationForm fields={lookup.registrationFields} />
+          <PulseRegistrationForm
+            fields={lookup.registrationFields}
+            onSubmit={(answers) => void handleRegister(answers)}
+            disabled={registering}
+            errors={registrationErrors}
+          />
         </section>
       )}
       <section className={styles.section} aria-labelledby="join-heading">

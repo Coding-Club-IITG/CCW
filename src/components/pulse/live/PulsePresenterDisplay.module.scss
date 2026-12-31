@@ -1,0 +1,161 @@
+@use "@/styles/mixins" as *;
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: clamp(1rem, 1.6vw, 1.5rem);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem clamp(1rem, 4vw, 3rem);
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  @include micro-label($text-sm, 0.08em, var(--foreground-strong));
+}
+
+.barMeta {
+  @include metadata($text-sm);
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(1.5rem, 4vw, 4rem) clamp(1rem, 5vw, 5rem);
+}
+
+.centre {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2rem;
+  text-align: center;
+
+  > section {
+    width: min(100%, 60rem);
+  }
+}
+
+.headline {
+  @include display-type(clamp(3rem, 8vw, 7rem));
+  margin: 0;
+}
+
+.notice {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.lobby {
+  display: grid;
+  align-items: center;
+  gap: 3rem;
+  grid-template-columns: minmax(0, 1fr);
+
+  @media (min-width: 900px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.joinText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.kicker {
+  @include micro-label($text-sm);
+  margin: 0;
+}
+
+.joinUrl {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.25rem, 3vw, 2.5rem);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.roomCode {
+  @include display-type(clamp(4rem, 12vw, 10rem), 0.12em);
+  margin: 0;
+}
+
+.count {
+  @include micro-label($text-sm, 0.08em, var(--foreground));
+  margin: 1rem 0 0;
+}
+
+.qr {
+  max-width: min(100%, 22rem);
+  height: auto;
+  justify-self: center;
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.questionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.prompt {
+  flex: 1 1 32rem;
+  margin: 0;
+  font-size: clamp(1.75rem, 3.6vw, 3.5rem);
+  line-height: 1.2;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.closed {
+  @include micro-label($text-sm, 0.08em, var(--warning-text));
+  margin: 0;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  font-size: clamp(1.25rem, 2.4vw, 2.25rem);
+}
+
+.pausedBanner,
+.reconnecting {
+  position: absolute;
+  @include micro-label($text-sm, 0.12em, var(--foreground-strong));
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+}
+
+.pausedBanner {
+  top: 4.5rem;
+  left: 50%;
+  translate: -50% 0;
+  font-size: clamp(1rem, 2vw, 1.75rem);
+}
+
+.reconnecting {
+  right: 1rem;
+  bottom: 1rem;
+}

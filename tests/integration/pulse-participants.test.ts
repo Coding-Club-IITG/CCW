@@ -67,7 +67,9 @@ function request(
   return new Request(`${origin}${path}`, {
     method: options.method ?? "GET",
     headers,
-    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    ...(options.body === undefined
+      ? {}
+      : { body: JSON.stringify(options.body) }),
   });
 }
 
@@ -97,7 +99,8 @@ function nextRoomCode() {
   roomSeq += 1;
   return Array.from(
     { length: 6 },
-    (_, i) => ALPHABET[Math.floor(roomSeq / ALPHABET.length ** i) % ALPHABET.length],
+    (_, i) =>
+      ALPHABET[Math.floor(roomSeq / ALPHABET.length ** i) % ALPHABET.length],
   ).join("");
 }
 
@@ -158,6 +161,8 @@ async function makeQuiz(
   return quiz;
 }
 
+let participantSequence = 0;
+
 async function makeParticipant(
   quizId: mongoose.Types.ObjectId,
   displayName: string,
@@ -173,9 +178,14 @@ async function makeParticipant(
     email: `${displayName.toLowerCase().replace(/\s+/g, ".")}@iitg.ac.in`,
     displayName,
   };
+  const visibleSuffix = "#" + String(++participantSequence).padStart(4, "0");
   const doc = await PulseParticipant.create({
     quizId,
-    identity,
+    identity: {
+      ...identity,
+      visibleSuffix,
+      visibleName: displayName + visibleSuffix,
+    },
     state: {
       registration: extra.registration ?? "registered",
       removed: extra.removed ?? false,
@@ -667,9 +677,9 @@ describe("Pulse participant management & access control", () => {
       expect(
         (await PulseParticipant.findById(alice.doc._id).lean())?.state,
       ).toMatchObject({ registration: "registered", removed: false });
-      expect((await PulseQuiz.findById(quiz._id).lean())?.participantCount).toBe(
-        1,
-      );
+      expect(
+        (await PulseQuiz.findById(quiz._id).lean())?.participantCount,
+      ).toBe(1);
     } finally {
       await db.command({ collMod: "pulse_audit_events", validator: {} });
     }

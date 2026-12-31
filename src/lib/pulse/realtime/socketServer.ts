@@ -94,9 +94,14 @@ export type PulseSocketServerOptions = {
   identityResolver: PulseSocketIdentityResolver;
   membershipResolver: PulseMembershipResolver;
   loadQuizState?: (quizId: string) => Promise<PulseSourceQuizState | null>;
+  /**
+   * `context.receivedAt` is when this server received the message, taken before
+   * membership checks or queueing. Answer deadlines are judged against it.
+   */
   handleCommand?: (
     rawMessage: unknown,
     viewer: PulseViewer,
+    context: { receivedAt: number },
   ) => Promise<PulseAck>;
   hooks?: PulseConnectionLifecycleHooks;
   path?: string;
@@ -230,8 +235,8 @@ export function attachPulseSocketServer(
     : undefined;
   const loadState =
     options.loadQuizState ??
-    (async (quizId: string) => {
-      const live = await liveState.loadQuizState(quizId);
+    (async (quizId: string, actorId?: string) => {
+      const live = await liveState.loadQuizState(quizId, actorId);
       if (live || !presenterOptions) return live;
       const quiz = await presenterOptions.loadDeck(quizId);
       if (!quiz) return null;
@@ -255,7 +260,7 @@ export function attachPulseSocketServer(
         status: quiz.status,
         activePresenterId: null,
       });
-      return liveState.loadQuizState(quizId);
+      return liveState.loadQuizState(quizId, actorId);
     });
 
   async function resolveViewer(
@@ -394,7 +399,10 @@ export function attachPulseSocketServer(
       (socket.data as PulseSocketData).viewer === viewer;
     let missing = false;
     try {
-      const source = await loadState(viewer.quizId);
+      const source = await loadState(
+            viewer.quizId,
+            viewer.actor.kind === "participant" ? viewer.actor.id : undefined,
+          );
       if (!active()) return;
       if (source && source.quizId === viewer.quizId) {
         sendSnapshot(socket, viewer, source, requestId);
@@ -781,6 +789,7 @@ export function attachPulseSocketServer(
     };
 
     const onCommand = async (raw: unknown) => {
+      const receivedAt = now();
       const parsed = parsePulseMessage(pulseCommandMessageSchema, raw);
       if (!parsed.ok) {
         socket.emit("pulse.ack", {
@@ -863,7 +872,9 @@ export function attachPulseSocketServer(
         return;
       }
 
-      const ack = await options.handleCommand(raw, membership.viewer);
+      const ack = await options.handleCommand(raw, membership.viewer, {
+        receivedAt,
+      });
       // Individual acknowledgements are strictly private to the requesting socket.
       socket.emit("pulse.ack", ack);
     };

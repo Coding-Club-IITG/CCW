@@ -31,10 +31,9 @@ export const PULSE_DISPLAY_MODES = [
  * Scoring modes, chosen once per quiz in `settings.scoring.mode`:
  * - `full`: a correct answer earns 100% of the question's points.
  * - `time_based`: a correct answer earns 100% when given instantly, dropping linearly
- *   to 50% at the question's deadline. Host-paced quizzes only, and every scored
+ *   to the configured minimum at the deadline. Host-paced quizzes only, and every scored
  *   question then needs its own timer.
- * There is no negative marking: a wrong answer or no answer scores 0, and polls never
- * score, so question and total scores are never negative.
+ * Penalties and partial credit are opt-in. Polls and unanswered questions earn zero.
  */
 export const PULSE_SCORING_MODES = ["full", "time_based"] as const;
 export type PulseScoringMode = (typeof PULSE_SCORING_MODES)[number];
@@ -107,6 +106,14 @@ export const PULSE_DEFAULT_MCQ_POINTS = 100;
 export const PULSE_DEFAULT_MAX_PARTICIPANTS = 500;
 export const PULSE_DEFAULT_ALLOW_LATE_JOIN = false;
 
+/* ---------- Participants ---------- */
+
+export const PULSE_PARTICIPANT_PRESENCE_STATES = ["online", "offline"] as const;
+// Visible label suffix, e.g. "#4821": four digits, unique within one quiz.
+export const PULSE_VISIBLE_SUFFIX_DIGITS = 4;
+export const PULSE_DISPLAY_NAME_MAX_LENGTH = 64;
+// Bounded retries for suffix collisions and concurrent-registration races.
+export const PULSE_REGISTRATION_ATTEMPTS = 8;
 export const PULSE_PARTICIPANT_REGISTRATION_STATES = [
   "pending",
   "registered",
@@ -268,6 +275,14 @@ export function pulseErrorMessage(error: PulseAppError): string {
       return "Another host is presenting.";
     case "PULSE_RATE_LIMITED":
       return "Too many requests. Please wait a moment and try again.";
+    case "PULSE_QUIZ_PAUSED":
+      return "The quiz is paused. Your answer can be sent once it resumes.";
+    case "PULSE_DEADLINE_EXPIRED":
+      return "Responses for this question are closed.";
+    case "PULSE_SLIDE_CHANGED":
+      return "The question has changed. Your answer was not recorded.";
+    case "PULSE_ALREADY_SUBMITTED":
+      return "Your answer is already locked.";
     case "CONFLICT":
       return error.message;
     case "VALIDATION_ERROR": {

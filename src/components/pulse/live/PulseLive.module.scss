@@ -1,0 +1,285 @@
+@use "@/styles/mixins" as *;
+
+.srOnly {
+  @include sr-only;
+}
+
+/* ---------- Countdown ---------- */
+
+.countdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1.25rem;
+}
+
+.clock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.clockLabel {
+  @include micro-label;
+}
+
+.clockValue {
+  @include display-type(2rem, 0.04em);
+  font-variant-numeric: tabular-nums;
+}
+
+.large .clockValue {
+  font-size: clamp(3rem, 7vw, 6rem);
+}
+
+.urgent {
+  color: var(--warning-text);
+}
+
+.frozen .clockValue {
+  color: var(--muted);
+}
+
+.pausedTag {
+  @include badge-warning;
+  align-self: center;
+}
+
+/* ---------- Options ---------- */
+
+.optionGrid {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  grid-template-columns: 1fr;
+
+  @media (min-width: 768px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.optionCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+
+  &.correct {
+    border-color: var(--success-border);
+    background: var(--success-bg);
+  }
+}
+
+.large .optionCard {
+  padding: 1.25rem 1.5rem;
+  font-size: clamp(1.125rem, 2.2vw, 2rem);
+  line-height: 1.3;
+}
+
+.letter {
+  @include micro-label($text-sm, 0.06em, var(--foreground-strong));
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--border);
+}
+
+.large .letter {
+  min-width: 2.5rem;
+  height: 2.5rem;
+  font-size: 1rem;
+}
+
+.optionText {
+  flex: 1;
+  min-width: 0;
+}
+
+.optionCount {
+  @include metadata($text-sm, var(--foreground));
+  font-variant-numeric: tabular-nums;
+}
+
+.correctTag {
+  @include badge-success;
+  flex-shrink: 0;
+}
+
+/* ---------- Results chart ---------- */
+
+.chart {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.chartCaption {
+  @include micro-label;
+}
+
+.chartList {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chartRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.375rem;
+
+  @media (min-width: 768px) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+    align-items: center;
+    gap: 1rem;
+  }
+}
+
+.chartLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.chartText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chartTrack {
+  display: block;
+  height: 0.75rem;
+  border: 1px solid var(--border);
+  background: var(--background-secondary);
+}
+
+.chartBar {
+  display: block;
+  height: 100%;
+  background: var(--muted-light);
+
+  @include motion-safe {
+    transition: width 0.4s ease;
+  }
+}
+
+.chartRow.correct .chartBar {
+  background: var(--success);
+}
+
+.chartValue {
+  @include metadata($text-sm, var(--foreground));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Leaderboard ---------- */
+
+.leaderboard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.podiumStep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 1rem 0.5rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: center;
+  min-width: 0;
+}
+
+.place1 {
+  order: 2;
+  min-height: 10rem;
+  border-color: var(--primary);
+}
+
+.place2 {
+  order: 1;
+  min-height: 8rem;
+}
+
+.place3 {
+  order: 3;
+  min-height: 6.5rem;
+}
+
+.podiumRank {
+  @include display-type(2rem);
+}
+
+.podiumName {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.podiumScore {
+  @include metadata($text-sm);
+}
+
+.rankList {
+  @include list-frame;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rankRow {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.625rem 0.875rem;
+  border-top: 1px solid var(--border);
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  &.mine {
+    background: var(--accent-bg);
+  }
+}
+
+.rankNumber {
+  @include metadata($text-sm, var(--foreground));
+  min-width: 2.5rem;
+}
+
+.rankName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rankScore {
+  @include metadata($text-sm, var(--foreground));
+  font-variant-numeric: tabular-nums;
+}

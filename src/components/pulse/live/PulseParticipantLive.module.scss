@@ -1,0 +1,230 @@
+@use "@/styles/mixins" as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: min(100%, 40rem);
+  margin-inline: auto;
+  padding: 1.25rem 1rem 3rem;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.kicker {
+  @include micro-label($text-xs, 0.08em, var(--primary));
+  margin: 0;
+}
+
+.identity {
+  margin: 0;
+  color: var(--foreground);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.heading {
+  @include display-type(2.5rem);
+  margin: 0;
+}
+
+.big {
+  @include display-type(3rem);
+  margin: 0;
+}
+
+.muted {
+  margin: 0;
+  color: var(--muted);
+}
+
+.homeLink {
+  @include btn-base;
+  @include btn-secondary-skin;
+  @include focus-ring;
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.prompt {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.controllerLegend {
+  @include micro-label($text-sm);
+  margin-bottom: 0.25rem;
+  padding: 0;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.controllerGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+
+  .option {
+    flex-direction: column;
+    justify-content: center;
+    min-height: 6.5rem;
+  }
+
+  .letter {
+    min-width: 3rem;
+    height: 3rem;
+    font-size: 1.5rem;
+  }
+}
+
+.option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+
+  &:has(.input:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  &.checked {
+    border-color: var(--primary);
+    background: var(--accent-bg);
+  }
+
+  &.correct {
+    border-color: var(--success-border);
+  }
+
+  .fieldset:disabled & {
+    cursor: not-allowed;
+    opacity: 0.75;
+  }
+}
+
+.input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.letter {
+  @include micro-label($text-sm, 0.06em, var(--foreground-strong));
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border);
+
+  .checked & {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--btn-primary-text);
+  }
+}
+
+.optionText {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag {
+  @include badge-info;
+  flex-shrink: 0;
+}
+
+.correctTag {
+  @include badge-success;
+  flex-shrink: 0;
+}
+
+.answerSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+
+  p {
+    margin: 0;
+  }
+
+  &:empty {
+    display: none;
+  }
+}
+
+.summaryLabel {
+  @include micro-label;
+}
+
+.status {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-left: 3px solid var(--border);
+  background: var(--background-secondary);
+  font-size: 0.875rem;
+}
+
+.sending,
+.unconfirmed,
+.draft {
+  border-left-color: var(--warning);
+}
+
+.accepted,
+.editable {
+  border-left-color: var(--success);
+}
+
+.rejected {
+  border-left-color: var(--error);
+}
+
+.verdict {
+  @include display-type(2rem);
+  margin: 0;
+}
+
+.srOnly {
+  @include sr-only;
+}

@@ -62,11 +62,26 @@ export type PulseIdempotencyRecord =
 export type ReserveOrGetResult =
   | { state: "reserved" }
   | { state: "conflict" }
-  | { state: "pending"; record: Extract<PulseIdempotencyRecord, { status: "pending" }> }
-  | { state: "pending_expired"; record: Extract<PulseIdempotencyRecord, { status: "pending" }> }
-  | { state: "completed"; record: Extract<PulseIdempotencyRecord, { status: "completed" }> }
-  | { state: "failed"; record: Extract<PulseIdempotencyRecord, { status: "failed" }> }
-  | { state: "uncertain"; record: Extract<PulseIdempotencyRecord, { status: "uncertain" }> };
+  | {
+      state: "pending";
+      record: Extract<PulseIdempotencyRecord, { status: "pending" }>;
+    }
+  | {
+      state: "pending_expired";
+      record: Extract<PulseIdempotencyRecord, { status: "pending" }>;
+    }
+  | {
+      state: "completed";
+      record: Extract<PulseIdempotencyRecord, { status: "completed" }>;
+    }
+  | {
+      state: "failed";
+      record: Extract<PulseIdempotencyRecord, { status: "failed" }>;
+    }
+  | {
+      state: "uncertain";
+      record: Extract<PulseIdempotencyRecord, { status: "uncertain" }>;
+    };
 
 export interface PulseIdempotencyStore {
   reserveOrGet(input: {
@@ -248,7 +263,8 @@ export async function getRedisWithTimeout(timeoutMs: number) {
   const signal = AbortSignal.timeout(timeoutMs);
   const client = await new Promise<Awaited<ReturnType<typeof getRedis>>>(
     (resolve, reject) => {
-      const abort = () => reject(new Error("Redis idempotency store unavailable"));
+      const abort = () =>
+        reject(new Error("Redis idempotency store unavailable"));
       signal.addEventListener("abort", abort, { once: true });
       getRedis()
         .then(resolve, reject)
@@ -258,10 +274,20 @@ export async function getRedisWithTimeout(timeoutMs: number) {
   return { client, signal };
 }
 
-export function createRedisIdempotencyStore(options: {
-  timeoutMs?: number;
-} = {}): PulseIdempotencyStore {
-  const timeoutMs = options.timeoutMs ?? PULSE_IDEMPOTENCY_DEFAULTS.redisTimeoutMs;
+export function createRedisIdempotencyStore(
+  options: {
+    timeoutMs?: number;
+    /** Already connected and owned by the caller, e.g. a scripted test server. */
+    client?: Awaited<ReturnType<typeof getRedis>>;
+  } = {},
+): PulseIdempotencyStore {
+  const timeoutMs =
+    options.timeoutMs ?? PULSE_IDEMPOTENCY_DEFAULTS.redisTimeoutMs;
+
+  const connection = () =>
+    options.client
+      ? { client: options.client, signal: AbortSignal.timeout(timeoutMs) }
+      : getRedisWithTimeout(timeoutMs);
 
   async function settle(
     key: string,
@@ -271,7 +297,7 @@ export function createRedisIdempotencyStore(options: {
     retentionSeconds: number,
     allowReconcile = false,
   ): Promise<boolean> {
-    const { client, signal } = await getRedisWithTimeout(timeoutMs);
+    const { client, signal } = await connection();
     const result = await client.withAbortSignal(signal).eval(SETTLE_SCRIPT, {
       keys: [key],
       arguments: [
@@ -294,7 +320,7 @@ export function createRedisIdempotencyStore(options: {
       leaseExpiresAt,
       retentionSeconds,
     }) {
-      const { client, signal } = await getRedisWithTimeout(timeoutMs);
+      const { client, signal } = await connection();
       const raw = (await client
         .withAbortSignal(signal)
         .eval(RESERVE_OR_GET_SCRIPT, {
@@ -336,7 +362,7 @@ export function createRedisIdempotencyStore(options: {
     },
 
     async get(key) {
-      const { client, signal } = await getRedisWithTimeout(timeoutMs);
+      const { client, signal } = await connection();
       const raw = await client.withAbortSignal(signal).get(key);
       return raw ? parseRecord(raw) : null;
     },
@@ -360,7 +386,14 @@ export function createRedisIdempotencyStore(options: {
       );
     },
 
-    fail({ key, ownerToken, payloadHash, error, completedAt, retentionSeconds }) {
+    fail({
+      key,
+      ownerToken,
+      payloadHash,
+      error,
+      completedAt,
+      retentionSeconds,
+    }) {
       return settle(
         key,
         ownerToken,
@@ -370,7 +403,13 @@ export function createRedisIdempotencyStore(options: {
       );
     },
 
-    markUncertain({ key, ownerToken, payloadHash, updatedAt, retentionSeconds }) {
+    markUncertain({
+      key,
+      ownerToken,
+      payloadHash,
+      updatedAt,
+      retentionSeconds,
+    }) {
       return settle(
         key,
         ownerToken,
@@ -381,7 +420,7 @@ export function createRedisIdempotencyStore(options: {
     },
 
     async release({ key, ownerToken }) {
-      const { client, signal } = await getRedisWithTimeout(timeoutMs);
+      const { client, signal } = await connection();
       const result = await client.withAbortSignal(signal).eval(RELEASE_SCRIPT, {
         keys: [key],
         arguments: [ownerToken],

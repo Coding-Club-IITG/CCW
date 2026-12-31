@@ -11,11 +11,22 @@ const base = (extra: Record<string, unknown> = {}) => ({
     iitgUserId: "ms-subject-1",
     email: "student@iitg.ac.in",
     displayName: "Student One",
+    visibleSuffix: "#0001",
+    visibleName: "Student One#0001",
   },
   ...extra,
 });
 
 describe("PulseParticipant schema", () => {
+  it("accepts signed fractional totals and rejects nonfinite scores", async () => {
+    const participant = new PulseParticipant(
+      base({ result: { score: -27.5, finalScore: -10.25 } }),
+    );
+    await expect(participant.validate()).resolves.toBeUndefined();
+    participant.result.score = Infinity;
+    await expect(participant.validate()).rejects.toThrow();
+  });
+
   it("applies default registration, removed, and blocked states", async () => {
     const participant = new PulseParticipant(base());
     await expect(participant.validate()).resolves.toBeUndefined();
@@ -33,6 +44,8 @@ describe("PulseParticipant schema", () => {
           iitgUserId: "ms-subject-2",
           email: "  Student@IITG.AC.IN  ",
           displayName: "Student Two",
+          visibleSuffix: "#0002",
+          visibleName: "Student Two#0002",
         },
       }),
     );

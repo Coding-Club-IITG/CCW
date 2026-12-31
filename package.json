@@ -18,6 +18,11 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:ci": "tsx tests/run-ci.ts",
+    "test:pulse:e2e": "tsx tests/pulse-e2e/browserSuite.ts",
+    "test:pulse:load:smoke": "tsx tests/pulse-e2e/loadDriver.ts --smoke",
+    "test:pulse:load:500x3": "tsx tests/pulse-e2e/loadDriver.ts --rooms 3 --clients-per-room 500 --ramp-seconds 30 --reconnect-rate 0.1 --mutations 5",
+    "test:pulse:report": "tsx tests/pulse-e2e/runAll.ts",
+    "test:pulse:live-views": "tsx tests/pulse-e2e/liveViewsSuite.ts",
     "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
@@ -59,6 +64,7 @@
     "remark-math": "^6.0.0",
     "sass": "^1.102.0",
     "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
     "web-push": "^3.6.7",
     "zod": "^4.4.3",
     "zustand": "^5.0.15"
@@ -76,7 +82,6 @@
     "eventsource": "^5.0.0",
     "playwright": "^1.62.1",
     "prettier": "^3.9.6",
-    "socket.io-client": "^4.8.4",
     "tsx": "^4.23.12",
     "typescript": "^6.0.3",
     "vitest": "^4.1.10"

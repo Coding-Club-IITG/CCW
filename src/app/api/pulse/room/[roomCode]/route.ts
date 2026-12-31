@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import mongoose, { type Types } from "mongoose";
+import type { Types } from "mongoose";
 import { err, ok, type AppResult } from "@/lib/api/result";
 import { pulseRoute } from "@/lib/api/pulse";
 import { logger } from "@/lib/logger";
@@ -18,8 +18,8 @@ import {
 import {
   resolvePulseEntry,
   type PulseEntryState,
-  type ParticipantJoinState,
 } from "@/lib/pulse/roomLookup";
+import PulseParticipant from "@/models/PulseParticipant";
 import PulseQuiz, { type PulseQuizRecord } from "@/models/PulseQuiz";
 import {
   consumeParticipantLookupLimit,
@@ -34,7 +34,13 @@ export type PulseRoomLookupDto = {
   timezone: string;
 } & (
   | { entry: "registration"; registrationFields: PulseRegistrationField[] }
-  | { entry: Exclude<PulseEntryState, "registration"> }
+  | {
+      entry: Exclude<PulseEntryState, "registration">;
+      /** The caller's own label, once registered. */
+      visibleName?: string;
+      /** Set once registered, so the live view can join the quiz. */
+      quizId?: string;
+    }
 );
 
 async function getRoomLookup(
@@ -105,25 +111,13 @@ async function getRoomLookup(
     return err("SERVICE_UNAVAILABLE", "Quiz state is temporarily unavailable");
   }
 
-  // Phase 3.4/3.5 own the participant model and all writes; use the documented
-  // collection and identity/state projection until their model is merged.
   const participant = identity
-    ? await mongoose.connection
-        .db!.collection<{ state: ParticipantJoinState }>("pulse_participants")
-        .findOne(
-          {
-            quizId: quiz._id,
-            "identity.iitgUserId": identity.iitgUserId,
-            $or: [
-              { "state.blocked": true },
-              {
-                "state.registration": "registered",
-                "state.removed": { $ne: true },
-              },
-            ],
-          },
-          { projection: { _id: 0, state: 1 }, sort: { "state.blocked": -1 } },
-        )
+    ? await PulseParticipant.findOne({
+        quizId: quiz._id,
+        "identity.iitgUserId": identity.iitgUserId,
+      })
+        .select("state identity.visibleName")
+        .lean()
     : null;
   const entry = resolvePulseEntry(quiz, participant?.state);
   if (!entry.ok) return entry;
@@ -154,7 +148,19 @@ async function getRoomLookup(
     });
   }
 
-  return ok<PulseRoomLookupDto>({ ...details, entry: entry.data });
+  const registered =
+    participant?.state?.registration === "registered" &&
+    !participant.state.removed;
+  return ok<PulseRoomLookupDto>({
+    ...details,
+    entry: entry.data,
+    ...(registered
+      ? {
+          visibleName: participant.identity.visibleName,
+          quizId: quiz._id.toString(),
+        }
+      : {}),
+  });
 }
 
 export async function GET(
