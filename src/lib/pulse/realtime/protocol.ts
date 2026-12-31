@@ -502,6 +502,7 @@ const pulsePresenterTransitionSchema = z.strictObject({
         options: z.array(z.string()),
         correctOptions: z.array(z.number().int()).optional(),
         answerRevealed: z.boolean(),
+        multipleAnswers: z.boolean().optional(),
       })
       .nullable()
       .optional(),

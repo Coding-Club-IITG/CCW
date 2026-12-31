@@ -100,11 +100,18 @@ export function createPulseScoring(
             : { score: scoreResponse(scoring, content, response) }),
         };
       });
-      await live.commitResults(quizId, emptyChart(slideId, content), entries, {
-        showParticipantScore: reveal.showParticipantScore,
-        floorCents:
-          scoring.scoreFloor === undefined ? null : scoring.scoreFloor * 100,
-      });
+      const written = await live.commitResults(
+        quizId,
+        emptyChart(slideId, content),
+        entries,
+        {
+          showParticipantScore: reveal.showParticipantScore,
+          floorCents:
+            scoring.scoreFloor === undefined ? null : scoring.scoreFloor * 100,
+        },
+      );
+      if (written === false && !(await live.finalized(quizId, slideId)))
+        throw new Error("Pulse scoring not finalized");
     },
     async onResponseChanged({
       quizId,

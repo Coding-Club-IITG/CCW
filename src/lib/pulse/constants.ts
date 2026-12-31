@@ -196,6 +196,8 @@ export const PULSE_AUDIT_EVENT_TYPES = [
   "presenter.released",
   "presenter.transferred",
   "quiz.started",
+  "quiz.paused",
+  "quiz.resumed",
   "quiz.navigated",
   "quiz.responses_closed",
   "quiz.revealed",

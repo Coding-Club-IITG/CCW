@@ -15,6 +15,8 @@ const auditTypes: Record<string, PulseAuditEventType> = {
   "presenter.release": "presenter.released",
   "presenter.expire": "presenter.released",
   "presenter.handoff": "presenter.transferred",
+  "quiz.pause": "quiz.paused",
+  "quiz.resume": "quiz.resumed",
   "quiz.start": "quiz.started",
   "presenter.navigate": "quiz.navigated",
   "quiz.close_responses": "quiz.responses_closed",

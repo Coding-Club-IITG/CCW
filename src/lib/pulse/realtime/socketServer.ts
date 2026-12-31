@@ -1,3 +1,4 @@
+import { createPhase5Runtime } from "./phase5Runtime";
 import { randomUUID } from "node:crypto";
 import { createPulseLiveState, type PulseDurableStore } from "./liveState";
 import { createPresenterCheckpoint } from "./presenterCheckpoint";
@@ -230,8 +231,22 @@ export function attachPulseSocketServer(
     requireSnapshot: (quizId) =>
       deliverSnapshotRequired({ quizId, reason: "continuity_uncertain" }),
   });
+  const runtime =
+    options.singleton && !options.presenter
+      ? createPhase5Runtime(liveState, now)
+      : undefined;
   const presenter = presenterOptions
-    ? createPresenterService({ ...presenterOptions, liveState, now })
+    ? createPresenterService({
+        ...presenterOptions,
+        liveState,
+        now,
+        ...(runtime
+          ? {
+              results: runtime.results,
+              closeResponses: runtime.answers.closeResponses,
+            }
+          : {}),
+      })
     : undefined;
   const loadState =
     options.loadQuizState ??
@@ -317,6 +332,8 @@ export function attachPulseSocketServer(
         await refreshUserAccess(event.quizId, actor);
     }
     deliverEvent(event);
+    if (runtime && event.type === "quiz.presenter_transition")
+      await runtime.sync(event.quizId);
   }
 
   // Each socket may have a different visible history, even within one room.
@@ -400,11 +417,13 @@ export function attachPulseSocketServer(
     let missing = false;
     try {
       const source = await loadState(
-            viewer.quizId,
-            viewer.actor.kind === "participant" ? viewer.actor.id : undefined,
-          );
+        viewer.quizId,
+        viewer.actor.kind === "participant" ? viewer.actor.id : undefined,
+      );
       if (!active()) return;
       if (source && source.quizId === viewer.quizId) {
+        if (runtime) await runtime.enrich(source, viewer);
+        if (!active()) return;
         sendSnapshot(socket, viewer, source, requestId);
         return true;
       }
@@ -854,6 +873,13 @@ export function attachPulseSocketServer(
         return;
       }
 
+      if (runtime && parsed.data.command === runtime.answers.command) {
+        const ack = await runtime.answers.handleSubmit(raw, membership.viewer, {
+          receivedAt,
+        });
+        socket.emit("pulse.ack", ack);
+        return;
+      }
       if (!options.handleCommand) {
         socket.emit("pulse.ack", {
           type: "pulse.ack",
@@ -1051,6 +1077,7 @@ export function attachPulseSocketServer(
       io.close(() => resolve());
     });
     if (options.singleton) {
+      runtime?.shutdown();
       delete globalForPulse.__pulseSocketServerHandle;
       setPresenterBackendLiveState();
     }

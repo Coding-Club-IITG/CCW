@@ -1,3 +1,13 @@
+import { buildPulseAnswerWindow } from "../responses/answerWindow";
+import {
+  startTimers,
+  changeSlide,
+  closeQuestion,
+  stopTimers,
+  pauseTimers,
+  resumeTimers,
+  answerWindowTiming,
+} from "../timers/timerState";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -42,6 +52,8 @@ const payloads = {
     ...controlFields,
     targetHostId: pulseIdSchema,
   }),
+  "quiz.pause": z.strictObject(controlFields),
+  "quiz.resume": z.strictObject(controlFields),
   "quiz.start": z.strictObject(controlFields),
   "presenter.navigate": z.strictObject({
     ...controlFields,
@@ -146,6 +158,9 @@ export function createPresenterService(options: {
   reauthorize(viewer: PulseViewer): Promise<boolean>;
   timers?: PresenterTimers;
   results?: PresenterResults;
+  closeResponses?: ReturnType<
+    typeof import("../responses/answerService").createPulseAnswerService
+  >["closeResponses"];
   now?: () => number;
   keyPrefix?: string;
 }) {
@@ -305,6 +320,27 @@ export function createPresenterService(options: {
       return liveState.commit(op, () => change);
     }
 
+    if (command === "quiz.pause" || command === "quiz.resume") {
+      const pause = command === "quiz.pause";
+      if (!state.timer || state.status !== (pause ? "live" : "paused"))
+        return rejected(stale());
+      const timer = (pause ? pauseTimers : resumeTimers)(state.timer, now());
+      if (timer.overallLocked || timer.stopped) return rejected(stale());
+      const status = pause ? "paused" : "live";
+      const answerWindow = state.answerWindow
+        ? { ...state.answerWindow, ...answerWindowTiming(timer) }
+        : null;
+      return liveState.commit(op, () => ({
+        patch: { status, timer, answerWindow },
+        event: {
+          type: "quiz.presenter_transition",
+          audience: "base",
+          payload: { status },
+        },
+        durable: { fence: { lease, connected, unexpired: true }, lease },
+      }));
+    }
+
     const action = actionFor(command, op.payload);
     const rawDeck = action && (await options.loadDeck(op.quizId));
     if (!action || !rawDeck || hasUnsupportedSlides(rawDeck.slides))
@@ -321,6 +357,72 @@ export function createPresenterService(options: {
       shuffled,
     );
     if (!plan) return rejected(stale());
+    const currentWindow = state.answerWindow;
+    const shouldFinalize =
+      action.type === "navigate" ||
+      action.type === "close" ||
+      action.type === "complete" ||
+      action.type === "reveal";
+    if (currentWindow && options.closeResponses && shouldFinalize) {
+      // First fence submissions with a durable lease-checked write. Never wait for
+      // scoring inside the live-state queue, since scoring also takes that queue.
+      if (currentWindow.responsesOpen) {
+        if (!state.timer) return rejected(stale());
+        const status = state.status;
+        const clock = closeQuestion(state.timer, now());
+        const locked = await liveState.commit(
+          {
+            ...op,
+            command: "quiz.close_responses",
+            idempotencyKey: randomUUID(),
+          },
+          () => ({
+            patch: {
+              timer: clock,
+              answerWindow: { ...currentWindow, responsesOpen: false },
+            },
+            event: {
+              type: "quiz.presenter_transition",
+              audience: "base",
+              payload: { status },
+            },
+            durable: { fence: { lease, connected, unexpired: true }, lease },
+          }),
+        );
+        if (!locked.ok) return locked;
+      }
+      const finalized = await options.closeResponses({
+        quizId: op.quizId,
+        slideId: currentWindow.slideId,
+        generation: currentWindow.generation,
+        reason:
+          action.type === "navigate"
+            ? "slide_transition"
+            : action.type === "complete"
+              ? "quiz_completed"
+              : "presenter",
+      });
+      if (!finalized.ok || finalized.status !== "finalized")
+        return rejected(
+          error(
+            "PULSE_REALTIME_UNAVAILABLE",
+            "Response finalization is incomplete. Retry after refreshing.",
+          ),
+        );
+      const fresh = await liveState.loadQuizState(op.quizId);
+      if (
+        !fresh ||
+        fresh.status !== state.status ||
+        fresh.activeSlideId !== state.activeSlideId ||
+        fresh.answerWindow?.generation !== currentWindow.generation ||
+        fresh.presenterLease?.ownershipId !== lease.ownershipId ||
+        fresh.presenterLease.expiresAt <= now() ||
+        JSON.stringify(fresh.presenterLifecycle) !==
+          JSON.stringify(state.presenterLifecycle)
+      )
+        return rejected(stale());
+      state = fresh;
+    }
     const activeSlideId = plan.activeSlideId ?? state.activeSlideId;
     const slide = deck.slides.find(({ slideId }) => slideId === activeSlideId);
     const entering = plan.activeSlideId !== undefined;
@@ -351,6 +453,7 @@ export function createPresenterService(options: {
         question = {
           slideId,
           prompt: content.text,
+          multipleAnswers: content.multipleAnswers,
           options: indices.map((index) => content.options[index]),
           correctOptions: content.correctOptions.map((index) =>
             indices.indexOf(index),
@@ -400,8 +503,34 @@ export function createPresenterService(options: {
     }
     const timer = options.timers?.plan({ action, state, slide, now: now() });
     const finishing = action.type === "complete";
+    const at = now();
+    const input = { settings: deck.settings, slide: slide ?? null, now: at };
+    const clock = entering
+      ? action.type === "start" || !state.timer
+        ? startTimers(input)
+        : changeSlide(state.timer, input)
+      : state.timer &&
+        (finishing
+          ? stopTimers(state.timer, at)
+          : action.type === "close"
+            ? closeQuestion(state.timer, at)
+            : state.timer);
+    if (entering && clock?.overallLocked) return rejected(stale());
+    const window =
+      entering && slide && clock
+        ? buildPulseAnswerWindow(slide, {
+            ...answerWindowTiming(clock),
+            startedAt: at,
+            allowAnswerEditing: false,
+          })
+        : state.answerWindow;
+    const answerWindow =
+      window && clock ? { ...window, ...answerWindowTiming(clock) } : null;
     const change: PulseChange = {
       patch: {
+        timer: clock,
+        answerWindow,
+        displayMode: deck.delivery.displayMode,
         status: plan.status,
         activeSlideId,
         question,
@@ -439,7 +568,10 @@ export function createPresenterService(options: {
       slide: change.patch.presenterSlide,
       results: change.patch.presenterResults,
     };
-    return liveState.commit(op, () => change);
+    // Preserve the original request hash but fence the second write against
+    // the version observed after our close and scoring writes.
+    change.expectedVersion = state.version;
+    return liveState.commit(op, () => change, false);
   }
 
   return {
