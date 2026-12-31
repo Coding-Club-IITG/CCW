@@ -15,6 +15,13 @@ import { getHostQuiz } from "@/lib/pulse/quizzes";
 
 import styles from "./PulseHostQuiz.module.scss";
 
+const PULSE_LIVE_STATUSES = new Set([
+  "lobby_open",
+  "live",
+  "paused",
+  "interaction_locked",
+]);
+
 export const metadata: Metadata = {
   title: "Quiz Management | Pulse | Coding Club IITG",
   robots: { index: false, follow: false },
@@ -144,6 +151,14 @@ export default async function PulseHostQuizPage({
               status={quiz.status}
               accessRole={quiz.accessRole}
             />
+            {PULSE_LIVE_STATUSES.has(quiz.status) ? (
+              <Link
+                href={`/pulse/host/${encodeURIComponent(quiz.id)}/live`}
+                className={styles.editLink}
+              >
+                Open Control Centre
+              </Link>
+            ) : null}
           </div>
         </div>
 

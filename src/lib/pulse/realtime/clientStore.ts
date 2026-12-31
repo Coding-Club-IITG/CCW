@@ -48,6 +48,11 @@ export type PulseClientState = {
   quiz: PulseSnapshot["quiz"] | null;
   /** Role-scoped state from the snapshot, kept current by updates. */
   view: Record<string, unknown>;
+  /**
+   * Server clock minus this device's clock, from the latest snapshot. Add it
+   * to `Date.now()` to compare against server deadlines.
+   */
+  serverClockOffsetMs: number;
   error: PulseRealtimeError | null;
 };
 
@@ -83,6 +88,7 @@ export const INITIAL_PULSE_CLIENT_STATE: PulseClientState = {
   lastReceivedVersion: null,
   quiz: null,
   view: {},
+  serverClockOffsetMs: 0,
   error: null,
 };
 
@@ -117,6 +123,26 @@ function reduceEvent(
   if (!parsed.success) return null;
   const event = parsed.data;
   switch (event.type) {
+    case "participant.scored":
+      return {
+        view: {
+          ...state.view,
+          ...(event.payload.results === null ? { results: null } : {}),
+          self: { ...(state.view.self as object), score: event.payload.score },
+        },
+      };
+    case "quiz.results.updated":
+      return { view: { ...state.view, results: event.payload.results } };
+    case "quiz.aggregates.updated": {
+      const { results, ...aggregates } = event.payload;
+      return {
+        view: {
+          ...state.view,
+          ...(results === null ? { results } : {}),
+          aggregates,
+        },
+      };
+    }
     case "quiz.state.changed":
       return { quiz: { status: event.payload.status } };
     case "counter.incremented":
@@ -373,6 +399,7 @@ export function createPulseClientStore(options: PulseClientOptions) {
       lastReceivedVersion: snapshot.version,
       quiz: snapshot.quiz,
       view: snapshot.state ?? {},
+      serverClockOffsetMs: Date.parse(snapshot.serverTime) - Date.now(),
       error: null,
     });
 
@@ -454,12 +481,14 @@ export function createPulseClientStore(options: PulseClientOptions) {
   /**
    * Sends a command. When the client is not synchronized, or no answer arrives,
    * resolves to a retryable `PULSE_REALTIME_UNAVAILABLE` failure. To retry the
-   * same action, pass the `idempotencyKey` from that failure and the same payload.
+   * same action, pass the `idempotencyKey` from that failure, the same payload
+   * and the same `expectedVersion`.
    */
   function sendCommand(
     command: string,
     payload: Record<string, unknown>,
     idempotencyKey?: string,
+    options: { expectedVersion?: number } = {},
   ): Promise<PulseAck> {
     const state = getState();
     const connection = current;
@@ -468,6 +497,7 @@ export function createPulseClientStore(options: PulseClientOptions) {
       command,
       payload,
       idempotencyKey,
+      expectedVersion: options.expectedVersion,
     });
     const unavailable = (): PulseAck => ({
       type: "pulse.ack",

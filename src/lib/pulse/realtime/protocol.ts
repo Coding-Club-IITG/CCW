@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-import { PULSE_QUIZ_STATUSES } from "@/lib/pulse/constants";
+import { PULSE_DECK_LIMITS, PULSE_QUIZ_STATUSES } from "@/lib/pulse/constants";
 
 /* ---------- Identifiers & timestamps ---------- */
 
@@ -247,6 +247,9 @@ export const PULSE_MESSAGE_DIRECTIONS = {
   "pulse.snapshot": "server->client",
   "snapshot.required": "server->client",
   "quiz.state.changed": "server->client",
+  "quiz.aggregates.updated": "server->client",
+  "quiz.results.updated": "server->client",
+  "participant.scored": "server->client",
   "counter.incremented": "server->client",
 } as const;
 
@@ -405,8 +408,61 @@ export type PulseCounterIncrementedEvent = z.infer<
   typeof pulseCounterIncrementedEventSchema
 >;
 
+const count = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(PULSE_DECK_LIMITS.maxParticipants);
+const optionCounts = z.record(z.string().regex(/^\d+$/), count);
+export const pulsePresenterResultSchema = z.strictObject({
+  optionCounts: optionCounts.optional(),
+  rankings: z
+    .array(
+      z.strictObject({
+        rank: z.number().int().positive(),
+        displayName: z.string().min(1),
+        score: z.number(),
+      }),
+    )
+    .max(PULSE_DECK_LIMITS.maxParticipants)
+    .optional(),
+});
+export type PulsePresenterResults = z.infer<typeof pulsePresenterResultSchema>;
+
+export const pulseResultsUpdatedEventSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("quiz.results.updated"),
+  payload: z.strictObject({
+    slideId: pulseIdSchema.nullable(),
+    results: pulsePresenterResultSchema.nullable(),
+  }),
+});
+
+export const pulseAggregatesUpdatedEventSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("quiz.aggregates.updated"),
+  payload: z.strictObject({
+    results: z.null().optional(),
+    slideId: pulseIdSchema.optional(),
+    participantCount: count,
+    optionCounts: optionCounts.optional(),
+    correctCount: count.optional(),
+    incorrectCount: count.optional(),
+  }),
+});
+
 export const pulseIncrementalEventSchema = z.discriminatedUnion("type", [
   pulseTimerUpdatedEventSchema,
+  z.strictObject({
+    ...incrementalEventBase,
+    type: z.literal("participant.scored"),
+    payload: z.strictObject({
+      score: z.number(),
+      results: z.null().optional(),
+    }),
+  }),
+  pulseResultsUpdatedEventSchema,
+  pulseAggregatesUpdatedEventSchema,
   pulseQuizStateChangedEventSchema,
   pulseCounterIncrementedEventSchema,
 ]);
@@ -584,9 +640,7 @@ export function evaluateVersionContinuity(input: {
 export function parsePulseMessage<T>(
   schema: z.ZodType<T>,
   input: unknown,
-):
-  | { ok: true; data: T }
-  | { ok: false; error: PulseRealtimeError } {
+): { ok: true; data: T } | { ok: false; error: PulseRealtimeError } {
   const parsed = schema.safeParse(input);
   if (parsed.success) return { ok: true, data: parsed.data };
   const fields: Record<string, string[]> = {};

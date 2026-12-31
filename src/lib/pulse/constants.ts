@@ -31,10 +31,9 @@ export const PULSE_DISPLAY_MODES = [
  * Scoring modes, chosen once per quiz in `settings.scoring.mode`:
  * - `full`: a correct answer earns 100% of the question's points.
  * - `time_based`: a correct answer earns 100% when given instantly, dropping linearly
- *   to 50% at the question's deadline. Host-paced quizzes only, and every scored
+ *   to the configured minimum at the deadline. Host-paced quizzes only, and every scored
  *   question then needs its own timer.
- * There is no negative marking: a wrong answer or no answer scores 0, and polls never
- * score, so question and total scores are never negative.
+ * Penalties and partial credit are opt-in. Polls and unanswered questions earn zero.
  */
 export const PULSE_SCORING_MODES = ["full", "time_based"] as const;
 export type PulseScoringMode = (typeof PULSE_SCORING_MODES)[number];

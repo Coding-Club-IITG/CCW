@@ -1,23 +1,124 @@
 import {
+  PULSE_DEFAULT_MCQ_POINTS,
+  PULSE_DECK_LIMITS,
   PULSE_TIME_BASED_MIN_PERCENT,
   type PulseScoringMode,
 } from "@/lib/pulse/constants";
-import type { PulseSlide } from "@/lib/pulse/deckSchemas";
+import type { PulseSettings, PulseSlide } from "@/lib/pulse/deckSchemas";
 
-// Pure scoring for MCQ slides (no I/O, no clock): the caller passes the elapsed time.
-// Scores are whole points between 0 and the question's `points` (itself capped at 100).
-//
-//   full        correct -> points
-//   time_based  correct -> points * (50% + 50% * timeRemaining / timeLimit)
-//               i.e. 100% at the start of the question, falling linearly to 50% at the deadline.
-//               Host-paced quizzes only; the limit is the question's own timer.
-//   wrong       -> 0
-//   no answer   -> 0
-//   polls       -> 0
-//
-// There is no negative marking (maintainer decision), so scores are never negative.
+export type McqContent = Extract<PulseSlide, { type: "mcq" }>["content"];
 
-type McqContent = Extract<PulseSlide, { type: "mcq" }>["content"];
+export function checkSelection(
+  content: McqContent,
+  selected: readonly number[],
+) {
+  if (
+    !Array.isArray(selected) ||
+    new Set(selected).size !== selected.length ||
+    (!content.multipleAnswers && selected.length > 1) ||
+    selected.some(
+      (i) => !Number.isInteger(i) || i < 0 || i >= content.options.length,
+    )
+  ) {
+    throw new RangeError("Invalid scoring selection");
+  }
+  return isCorrectAnswer(content, selected);
+}
+
+/** Inputs use a validated, frozen deck and the server's active clock at submission. */
+export function scoreResponse(
+  scoring: PulseSettings["scoring"],
+  content: McqContent,
+  response: {
+    selectedOptions: readonly number[];
+    questionDurationMs?: number | null;
+    remainingActiveMs?: number | null;
+  },
+) {
+  const { selectedOptions, questionDurationMs, remainingActiveMs } = response;
+  const correct = checkSelection(content, selectedOptions);
+  const result = {
+    scoringVersion: "v1",
+    correct,
+    earnedCreditCents: 0,
+    penaltyCents: 0,
+    scoreCents: 0,
+  };
+  if (content.poll || !selectedOptions.length) return result;
+  const key = new Set(content.correctOptions);
+  if (
+    !key.size ||
+    key.size !== content.correctOptions.length ||
+    (!content.multipleAnswers && key.size !== 1) ||
+    [...key].some(
+      (i) => !Number.isInteger(i) || i < 0 || i >= content.options.length,
+    )
+  ) {
+    throw new RangeError("Invalid scoring answer key");
+  }
+  const points =
+    content.points ?? scoring.defaultPoints ?? PULSE_DEFAULT_MCQ_POINTS;
+  const penalty = content.penalty ?? scoring.penalty ?? 0;
+  const partial =
+    content.multipleAnswers && (content.partialCredit ?? scoring.partialCredit);
+  const hits = selectedOptions.filter((i) => key.has(i)).length;
+  const misses = partial ? selectedOptions.length - hits : Number(!correct);
+  const penaltyCents = penalty * 100 * misses;
+  if (
+    !Number.isSafeInteger(penaltyCents) ||
+    !Number.isSafeInteger(penalty) ||
+    penalty < 0 ||
+    !Number.isSafeInteger(points) ||
+    points < 1 ||
+    points > PULSE_DECK_LIMITS.maxQuestionPoints
+  ) {
+    throw new RangeError("Invalid points or penalty");
+  }
+  // Exact-match questions charge one penalty for any nonempty mismatch.
+  let numerator =
+    BigInt(points) * BigInt(100) * BigInt(partial ? hits : Number(correct));
+  let denominator = BigInt(partial ? key.size : 1);
+  const mode = content.scoringMode ?? scoring.mode;
+  if (mode !== "full" && mode !== "time_based")
+    throw new RangeError("Invalid scoring mode");
+  if (mode === "time_based") {
+    if (
+      questionDurationMs == null ||
+      !Number.isSafeInteger(questionDurationMs) ||
+      questionDurationMs <= 0 ||
+      remainingActiveMs == null ||
+      !Number.isSafeInteger(remainingActiveMs) ||
+      remainingActiveMs < 0 ||
+      remainingActiveMs > questionDurationMs
+    ) {
+      throw new RangeError("Invalid active question timing");
+    }
+    const factor =
+      content.minimumSpeedFactor ??
+      scoring.minimumSpeedFactor ??
+      PULSE_TIME_BASED_MIN_PERCENT / 100;
+    const minimum = Math.round(factor * 10_000);
+    if (factor < 0 || factor > 1 || minimum / 10_000 !== factor)
+      throw new RangeError("Invalid minimum speed factor");
+    const duration = BigInt(questionDurationMs);
+    numerator *=
+      BigInt(minimum) * duration +
+      BigInt(10_000 - minimum) * BigInt(remainingActiveMs);
+    denominator *= BigInt(10_000) * duration;
+  }
+  // Round the combined credit once, to the nearest hundredth with halves up.
+  const earnedCreditCents = Number(
+    (numerator + denominator / BigInt(2)) / denominator,
+  );
+  if (!Number.isSafeInteger(earnedCreditCents))
+    throw new RangeError("Unsafe earned credit");
+  return {
+    ...result,
+    earnedCreditCents,
+    penaltyCents,
+    scoreCents: earnedCreditCents - penaltyCents,
+  };
+}
 
 /** A choice is correct only when the selected set equals the correct set exactly. */
 export function isCorrectAnswer(
@@ -52,6 +153,7 @@ export function timeBasedScore(
   return Math.round((points * (limitMs + remaining)) / (2 * limitMs));
 }
 
+/** Legacy whole-point scorer for callers with elapsed time. */
 export function scoreMcqAnswer(input: {
   mode: PulseScoringMode;
   content: Pick<
@@ -69,9 +171,9 @@ export function scoreMcqAnswer(input: {
   const effectiveMode = content.scoringMode ?? mode;
   if (effectiveMode === "time_based")
     return timeBasedScore(
-      content.points,
+      content.points ?? PULSE_DEFAULT_MCQ_POINTS,
       input.elapsedMs ?? 0,
       input.limitMs ?? 0,
     );
-  return content.points;
+  return content.points ?? PULSE_DEFAULT_MCQ_POINTS;
 }

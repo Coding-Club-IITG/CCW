@@ -18,6 +18,15 @@ const base = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe("PulseParticipant schema", () => {
+  it("accepts signed fractional totals and rejects nonfinite scores", async () => {
+    const participant = new PulseParticipant(
+      base({ result: { score: -27.5, finalScore: -10.25 } }),
+    );
+    await expect(participant.validate()).resolves.toBeUndefined();
+    participant.result.score = Infinity;
+    await expect(participant.validate()).rejects.toThrow();
+  });
+
   it("applies default registration, removed, and blocked states", async () => {
     const participant = new PulseParticipant(base());
     await expect(participant.validate()).resolves.toBeUndefined();

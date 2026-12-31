@@ -37,6 +37,8 @@ export type PulseRoomLookupDto = {
       entry: Exclude<PulseEntryState, "registration">;
       /** The caller's own label, once registered. */
       visibleName?: string;
+      /** Set once registered, so the live view can join the quiz. */
+      quizId?: string;
     }
 );
 
@@ -145,7 +147,12 @@ async function getRoomLookup(
   return ok<PulseRoomLookupDto>({
     ...details,
     entry: entry.data,
-    ...(registered ? { visibleName: participant.identity.visibleName } : {}),
+    ...(registered
+      ? {
+          visibleName: participant.identity.visibleName,
+          quizId: quiz._id.toString(),
+        }
+      : {}),
   });
 }
 

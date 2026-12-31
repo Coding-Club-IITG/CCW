@@ -10,9 +10,21 @@ import { ROOM_CODE_LENGTH, normalizeRoomCode } from "@/lib/pulse/constants";
 import { readAppResult } from "@/lib/api/result";
 import type { PulseRegistrationDto } from "@/lib/pulse/participantRegistration";
 import type { PulseRegistrationAnswers } from "@/lib/pulse/registrationSchemas";
-import { PULSE_ENTRY_MESSAGES } from "@/lib/pulse/roomLookup";
+import {
+  PULSE_ENTRY_MESSAGES,
+  type PulseEntryState,
+} from "@/lib/pulse/roomLookup";
 import type { PulseRoomLookupDto } from "@/app/api/pulse/room/[roomCode]/route";
 import styles from "./PulseLanding.module.scss";
+import PulseParticipantLiveClient from "./PulseParticipantLiveClient";
+
+/** Entry states where a registered participant follows the live quiz. */
+const LIVE_ENTRIES = new Set<PulseEntryState>([
+  "waiting",
+  "live",
+  "paused",
+  "interaction_locked",
+]);
 
 export default function PulseLandingClient() {
   const router = useRouter();
@@ -127,6 +139,8 @@ function JoinRoom({
       });
       const result = await readAppResult<PulseRegistrationDto>(response);
       if (result.ok) {
+        // Reload the room so the live view gets the quiz to join.
+        setAttempt((value) => value + 1);
         setLookup((current) =>
           current
             ? {
@@ -175,6 +189,21 @@ function JoinRoom({
     } else {
       navigate(normalized);
     }
+  }
+
+  if (
+    lookup &&
+    lookup.entry !== "registration" &&
+    lookup.quizId &&
+    LIVE_ENTRIES.has(lookup.entry)
+  ) {
+    return (
+      <PulseParticipantLiveClient
+        quizId={lookup.quizId}
+        title={lookup.title}
+        visibleName={lookup.visibleName ?? null}
+      />
+    );
   }
 
   const isPreLobby = lookup?.entry === "pre_lobby";

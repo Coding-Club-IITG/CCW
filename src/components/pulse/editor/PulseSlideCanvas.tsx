@@ -7,12 +7,13 @@ import InlineNotice from "@/components/shared/InlineNotice";
 import MarkdownEditor from "@/components/shared/MarkdownEditor";
 import {
   PULSE_DECK_LIMITS,
+  PULSE_DEFAULT_MCQ_POINTS,
   PULSE_SCORING_MODES,
   PULSE_SLIDE_TYPES,
   type PulseScoringMode,
   type PulseSlideType,
 } from "@/lib/pulse/constants";
-import type { PulseSlide } from "@/lib/pulse/deckSchemas";
+import type { PulseSettings, PulseSlide } from "@/lib/pulse/deckSchemas";
 import { validatePulseMarkdown } from "@/lib/pulse/markdownPolicy";
 
 import PulseMarkdownRenderer from "./PulseMarkdownRenderer";
@@ -33,7 +34,7 @@ interface PulseSlideCanvasProps {
   readOnly: boolean;
   /** Per-question timers are only meaningful in host-paced mode with them enabled. */
   timerEnabled: boolean;
-  quizScoringMode: PulseScoringMode;
+  quizScoring: PulseSettings["scoring"];
   /** Previous slide types whose content is preserved in the draft stash for this slide. */
   stashedTypes: PulseSlideType[];
   /** The server's field errors for this slide, keyed like "content.text". */
@@ -74,7 +75,7 @@ export default function PulseSlideCanvas({
   index,
   readOnly,
   timerEnabled,
-  quizScoringMode,
+  quizScoring,
   stashedTypes,
   errors,
   onChange,
@@ -137,7 +138,7 @@ export default function PulseSlideCanvas({
           slide={slide}
           readOnly={readOnly}
           timerEnabled={timerEnabled}
-          quizScoringMode={quizScoringMode}
+          quizScoring={quizScoring}
           errors={errors}
           onChange={onChange}
           onAddOption={onAddOption}
@@ -216,7 +217,7 @@ function McqFields({
   slide,
   readOnly,
   timerEnabled,
-  quizScoringMode,
+  quizScoring,
   errors,
   onChange,
   onAddOption,
@@ -226,7 +227,7 @@ function McqFields({
   PulseSlideCanvasProps,
   | "readOnly"
   | "timerEnabled"
-  | "quizScoringMode"
+  | "quizScoring"
   | "errors"
   | "onChange"
   | "onAddOption"
@@ -239,10 +240,12 @@ function McqFields({
     allowEmpty: true,
   });
   const pointsErrors: string[] = [];
+  const points =
+    content.points ?? quizScoring.defaultPoints ?? PULSE_DEFAULT_MCQ_POINTS;
   if (!content.poll) {
-    if (!Number.isInteger(content.points) || content.points < 1) {
+    if (!Number.isInteger(points) || points < 1) {
       pointsErrors.push("Points must be at least 1.");
-    } else if (content.points > PULSE_DECK_LIMITS.maxQuestionPoints) {
+    } else if (points > PULSE_DECK_LIMITS.maxQuestionPoints) {
       pointsErrors.push(
         `Points can be at most ${PULSE_DECK_LIMITS.maxQuestionPoints}.`,
       );
@@ -355,7 +358,14 @@ function McqFields({
               onChange(
                 id,
                 poll
-                  ? { poll: true, correctOptions: [], scoringMode: null }
+                  ? {
+                      poll: true,
+                      correctOptions: [],
+                      scoringMode: null,
+                      penalty: undefined,
+                      partialCredit: undefined,
+                      minimumSpeedFactor: undefined,
+                    }
                   : { poll: false },
               );
             }}
@@ -370,7 +380,7 @@ function McqFields({
             min={1}
             max={PULSE_DECK_LIMITS.maxQuestionPoints}
             step={1}
-            value={content.points}
+            value={points}
             disabled={content.poll}
             onChange={(event) =>
               onChange(id, { points: Number(event.target.value) })
@@ -399,7 +409,7 @@ function McqFields({
             }}
           >
             <option value="">
-              Use quiz default ({SCORING_MODE_LABELS[quizScoringMode]})
+              Use quiz default ({SCORING_MODE_LABELS[quizScoring.mode]})
             </option>
             {PULSE_SCORING_MODES.map((mode) => (
               <option key={mode} value={mode}>

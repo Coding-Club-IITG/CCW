@@ -211,6 +211,7 @@ describe("Pulse room lookup", () => {
       scheduledAt: null,
       timezone: "Asia/Kolkata",
       entry: "waiting",
+      quizId: String(id),
     });
   });
 

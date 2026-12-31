@@ -294,7 +294,7 @@ describe("scoring settings", () => {
       fields(
         deck({
           ...rest,
-          settings: { ...settings, scoring: { mode: "full", penalty: 5 } },
+          settings: { ...settings, scoring: { mode: "full", unknown: 5 } },
         }),
       ),
     ).not.toEqual({});
@@ -527,28 +527,36 @@ function completeFields(input: unknown) {
   return parsed.success ? {} : zodIssuesToFields(parsed.error.issues);
 }
 
-describe("no negative marking", () => {
-  it("has no penalty setting: a penalty on a question is rejected", () => {
-    expect(fields(deck({ slides: [mcq({ penalty: 10 })] }))).toHaveProperty([
-      "slides.0.content",
-    ]);
+describe("optional scoring rules", () => {
+  it("reads missing points from the quiz while preserving explicit overrides", () => {
+    const slide = mcq({ points: undefined });
+    expect(readStoredSlides([slide])[0].content).toMatchObject({ points: 100 });
+    expect(readStoredSlides([slide], 45)[0].content).toMatchObject({
+      points: 45,
+    });
+    expect(
+      readStoredSlides([mcq({ points: 20 })], 45)[0].content,
+    ).toMatchObject({ points: 20 });
   });
 
-  it("does not add a penalty to stored slides", () => {
-    const [stored] = readStoredSlides([
-      {
-        slideId: "q",
-        order: 0,
-        type: "mcq",
-        content: {
-          text: "Q",
-          options: ["a", "b"],
-          correctOptions: [0],
-          penalty: 5,
-        },
-      },
-    ]);
-    expect(stored.content).not.toHaveProperty("penalty");
+  it("preserves explicit zero and false overrides", () => {
+    const rules = { penalty: 0, partialCredit: false, minimumSpeedFactor: 0 };
+    const slide = mcq(rules);
+    expect(pulseSlideSchema.parse(slide)).toEqual(slide);
+    expect(readStoredSlides([slide])[0].content).toEqual(slide.content);
+  });
+
+  it.each([
+    { penalty: -1 },
+    { penalty: 0.5 },
+    { partialCredit: 1 },
+    { minimumSpeedFactor: 1.01 },
+    { minimumSpeedFactor: 0.12345 },
+  ])("rejects invalid overrides %o", (rules) => {
+    expect(pulseSlideSchema.safeParse(mcq(rules)).success).toBe(false);
+    expect(
+      pulseDeckSchema.shape.settings.safeParse({ scoring: rules }).success,
+    ).toBe(false);
   });
 });
 
