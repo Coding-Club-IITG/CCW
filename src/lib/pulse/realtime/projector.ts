@@ -1,4 +1,8 @@
 import {
+  projectTimer,
+  type PulseTimerState,
+} from "@/lib/pulse/timers/timerState";
+import {
   getViewerPermissions,
   resolveViewerKind,
   type PulseRoomAudience,
@@ -65,6 +69,8 @@ export type PulseSourceQuizState = {
     optionCounts?: Record<string, number>;
   };
   participants?: PulseSourceParticipant[];
+  /** Pulse 5.2 server timers; clients receive `projectTimer` of it. */
+  timer?: PulseTimerState | null;
   qaEntries?: PulseSourceQaEntry[];
   /** Test-only counter value for Phase 4 transport tests. */
   counter?: number;
@@ -147,6 +153,10 @@ export function projectSnapshot(
 
   if (source.counter !== undefined) {
     state.counter = source.counter;
+  }
+
+  if (source.timer !== undefined) {
+    state.timer = projectTimer(source.timer);
   }
 
   if (source.question !== undefined) {
