@@ -30,6 +30,9 @@ export type PulseSourceParticipant = {
   removed: boolean;
   blocked: boolean;
   score?: number;
+  response?: import("../responses/answerService").PulsePrivateResponse & {
+    editable: boolean;
+  };
   selectedOptions?: number[];
 };
 
@@ -61,6 +64,7 @@ export type PulseSourceQuizState = {
   activeSlideId?: string | null;
   activePresenterId?: string | null;
   presenterLease?: PresenterLease;
+  displayMode?: string;
   presenterLifecycle?: {
     order?: readonly string[];
     closed?: readonly string[];
@@ -183,6 +187,17 @@ export function projectSnapshot(
   const viewerKind = resolveViewerKind(viewer);
   const state: Record<string, unknown> = {};
 
+  if (perms.canSeeHostEvents && source.presenterLifecycle?.order)
+    state.slideOrder = [...source.presenterLifecycle.order];
+  if (source.displayMode !== undefined) state.displayMode = source.displayMode;
+  if (source.answerWindow) {
+    const window = source.answerWindow;
+    state.responsesOpen =
+      source.status === "live" &&
+      window.slideId === source.activeSlideId &&
+      window.responsesOpen &&
+      !window.paused;
+  }
   if (source.activeSlideId !== undefined) {
     state.activeSlideId = source.activeSlideId;
   }
@@ -197,7 +212,9 @@ export function projectSnapshot(
   }
   if (source.presenterSlide !== undefined) state.slide = source.presenterSlide;
   if (source.presenterResults !== undefined && perms.canSeeAggregates) {
-    const results = pulsePresenterResultSchema.nullable().safeParse(source.presenterResults);
+    const results = pulsePresenterResultSchema
+      .nullable()
+      .safeParse(source.presenterResults);
     if (results.success) state.results = results.data;
   }
 
@@ -260,6 +277,7 @@ export function projectSnapshot(
       state.self = {
         participantId: mine.participantId,
         displayName: mine.displayName,
+        ...(mine.response ? { response: mine.response } : {}),
         ...(source.showParticipantScore && mine.score !== undefined
           ? { score: mine.score }
           : {}),
@@ -390,6 +408,27 @@ export function projectEvent(
       if (!parsed.success) return null;
       payload = parsed.data;
     }
+  } else if (event.type === "quiz.timer.updated") {
+    const timer = event.payload.timer as ReturnType<typeof projectTimer>;
+    const clock = (value: NonNullable<typeof timer>["question"]) =>
+      value && {
+        durationMs: value.durationMs,
+        deadlineAt: value.deadlineAt,
+        remainingMs: value.remainingMs,
+        ended: value.ended,
+      };
+    payload = {
+      status: event.payload.status,
+      timer: timer && {
+        generation: timer.generation,
+        slideId: timer.slideId,
+        paused: timer.paused,
+        questionLocked: timer.questionLocked,
+        overallLocked: timer.overallLocked,
+        question: clock(timer.question),
+        overall: clock(timer.overall),
+      },
+    };
   } else if (event.type === "quiz.state.changed") {
     payload = { status: event.payload.status };
   } else if (event.type === "counter.incremented") {

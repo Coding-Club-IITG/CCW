@@ -343,9 +343,17 @@ export function createPulseLiveState(options: {
   ): Promise<PulseSourceQuizState | null> {
     await recoverPending(quizId);
     const redis = await liveRedis();
-    const [version, source, chart, showScore, invalidated, pending, lock, totals] =
-      (await redis.eval(
-          `
+    const [
+      version,
+      source,
+      chart,
+      showScore,
+      invalidated,
+      pending,
+      lock,
+      totals,
+    ] = (await redis.eval(
+      `
       local state = redis.call('HMGET', KEYS[1], 'version', 'source', 'chart', 'showParticipantScore', 'resultsInvalidated', 'pending')
       state[7] = redis.call('GET', KEYS[3])
       if ARGV[1] ~= '' and state[4] == '1' and state[2] then
@@ -360,20 +368,20 @@ export function createPulseLiveState(options: {
       end
       return state
     `,
-          {
-            keys: [stateKey(quizId), leaderboardKey(quizId), lockKey(quizId)],
-            arguments: [actorId ?? ""],
-          },
-        )) as [
-          string | null,
-          string | null,
-          string | null,
-          string | null,
-          string | null,
-          string | null,
-          string | null,
-          string[]?,
-        ];
+      {
+        keys: [stateKey(quizId), leaderboardKey(quizId), lockKey(quizId)],
+        arguments: [actorId ?? ""],
+      },
+    )) as [
+      string | null,
+      string | null,
+      string | null,
+      string | null,
+      string | null,
+      string | null,
+      string | null,
+      string[]?,
+    ];
     if (pending)
       throw new PulseTransitionPending("Pulse transition is pending");
     if (version === null && source === null) return null;
@@ -545,7 +553,7 @@ export function createPulseLiveState(options: {
           return { ok: false, committed: false, error: change };
         if (
           change.expectedVersion !== undefined &&
-            change.expectedVersion !== previous
+          change.expectedVersion !== previous
         )
           return reject("PULSE_VERSION_CONFLICT");
         const next = { ...content, ...change.patch };
@@ -671,23 +679,26 @@ export function createPulseLiveState(options: {
     return serialize(quizId, async () => {
       const redis = await liveRedis();
       try {
-        const result = (await redis.eval(`local pending = redis.call('HGET', KEYS[1], 'pending')
-if pending and pending ~= '' then return false end
-${APPLY_RESULTS}`, {
-          keys: [
-            stateKey(quizId),
-            resultKey(quizId, chart.slideId),
-            leaderboardKey(quizId),
-            root(quizId) + ":totals",
-          ],
-          arguments: [
-            JSON.stringify(chart),
-            JSON.stringify(entries.map((entry) => JSON.stringify(entry))),
-            final ? "1" : "0",
-            String(final?.floorCents ?? ""),
-            final?.showParticipantScore ? "1" : "0",
-          ],
-        })) as [number, string, string, number] | null;
+        const result = (await redis.eval(
+          `local pending = redis.call('HGET', KEYS[1], 'pending')
+if pending and pending ~= '' then return redis.error_reply('Pulse presenter transition pending') end
+${APPLY_RESULTS}`,
+          {
+            keys: [
+              stateKey(quizId),
+              resultKey(quizId, chart.slideId),
+              leaderboardKey(quizId),
+              root(quizId) + ":totals",
+            ],
+            arguments: [
+              JSON.stringify(chart),
+              JSON.stringify(entries.map((entry) => JSON.stringify(entry))),
+              final ? "1" : "0",
+              String(final?.floorCents ?? ""),
+              final?.showParticipantScore ? "1" : "0",
+            ],
+          },
+        )) as [number, string, string, number] | null;
         if (!result) return false;
         const [version, payload, scores, invalidated] = result;
         const personalScores: Record<string, string> = JSON.parse(scores);

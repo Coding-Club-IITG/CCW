@@ -8,6 +8,7 @@ import type { PulseVerifiedActor } from "@/lib/pulse/realtime/protocol";
 
 import type { PulseTimerScheduler } from "./scheduler";
 import {
+  answerWindowTiming,
   applyWake,
   changeSlide,
   checkInteraction,
@@ -175,7 +176,37 @@ export function createPulseTimerService(options: PulseTimerServiceOptions) {
         }
         seen.applied = { ...next, status, before: source.timer ?? null };
         return {
-          patch: { timer: next.timer, status: status as Source["status"] },
+          patch: {
+            timer: next.timer,
+            status: status as Source["status"],
+            ...(next.expired?.length &&
+            source.presenterLifecycle &&
+            source.answerWindow &&
+            source.activeSlideId === source.answerWindow.slideId
+              ? {
+                  presenterLifecycle: {
+                    ...source.presenterLifecycle,
+                    closed: [
+                      ...new Set([
+                        ...(source.presenterLifecycle.closed ?? []),
+                        source.answerWindow.slideId,
+                      ]),
+                    ],
+                  },
+                }
+              : {}),
+            ...(source.answerWindow
+              ? {
+                  answerWindow:
+                    source.answerWindow.slideId === next.timer.slideId
+                      ? {
+                          ...source.answerWindow,
+                          ...answerWindowTiming(next.timer),
+                        }
+                      : null,
+                }
+              : {}),
+          },
           event: {
             type: PULSE_TIMER_EVENT,
             audience: "base",

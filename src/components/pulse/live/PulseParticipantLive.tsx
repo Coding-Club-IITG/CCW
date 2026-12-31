@@ -133,9 +133,11 @@ export default function PulseParticipantLive({
         <h2 id="final-heading" className={styles.heading}>
           Quiz complete
         </h2>
-        <p className={styles.big}>
-          {view.self?.score ?? 0} pts{myRank ? ` · #${myRank.rank}` : ""}
-        </p>
+        {view.self?.score != null && (
+          <p className={styles.big}>
+            {view.self.score} pts{myRank ? ` · #${myRank.rank}` : ""}
+          </p>
+        )}
         {view.rankings && (
           <PulseLeaderboard rankings={view.rankings} highlight={name} />
         )}
