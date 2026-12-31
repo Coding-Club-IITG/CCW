@@ -105,19 +105,26 @@ Reused key with different payload:
 
 ## Error Codes & Client Recovery
 
-| Code                         | HTTP | Retryable | Client Action                                                                        |
-| ---------------------------- | ---- | --------- | ------------------------------------------------------------------------------------ |
-| `PULSE_NOT_AUTHORIZED`       | 403  | No        | Re-authenticate / stop retrying.                                                     |
-| `PULSE_NOT_HOST`             | 403  | No        | Do not retry; host assignment required.                                              |
-| `PULSE_QUIZ_NOT_FOUND`       | 404  | No        | Do not retry.                                                                        |
-| `PULSE_INVALID_MESSAGE`      | 400  | No        | Fix payload; do not retry unchanged.                                                 |
-| `PULSE_IDEMPOTENCY_CONFLICT` | 409  | No        | Mint a new `idempotencyKey` for a new action.                                        |
-| `PULSE_COMMAND_IN_PROGRESS`  | 409  | Yes       | Backoff and retry with the **same** `idempotencyKey` and a **new** `requestId`.      |
-| `PULSE_COMMAND_UNCERTAIN`    | 503  | No        | Request a fresh snapshot / reconcile before deciding whether to submit a new action. |
-| `PULSE_REALTIME_UNAVAILABLE` | 503  | Yes       | Backoff and retry with the same `idempotencyKey` and a new `requestId`.              |
-| `PULSE_SNAPSHOT_REQUIRED`    | 409  | Yes       | Send `pulse.snapshot.request`.                                                       |
-| `PULSE_VERSION_CONFLICT`     | 409  | Yes       | Refresh snapshot and re-evaluate before issuing a new command.                       |
-| `PULSE_RATE_LIMITED`         | 429  | Yes       | Backoff and retry.                                                                   |
+| Code | HTTP | Retryable | Client Action |
+|---|---|---|---|
+| `PULSE_NOT_AUTHORIZED` | 403 | No | Re-authenticate / stop retrying. |
+| `PULSE_NOT_HOST` | 403 | No | Do not retry; host assignment required. |
+| `PULSE_QUIZ_NOT_FOUND` | 404 | No | Do not retry. |
+| `PULSE_INVALID_MESSAGE` | 400 | No | Fix payload; do not retry unchanged. |
+| `PULSE_IDEMPOTENCY_CONFLICT` | 409 | No | Mint a new `idempotencyKey` for a new action. |
+| `PULSE_COMMAND_IN_PROGRESS` | 409 | Yes | Backoff and retry with the **same** `idempotencyKey` and a **new** `requestId`. |
+| `PULSE_COMMAND_UNCERTAIN` | 503 | No | Request a fresh snapshot / reconcile before deciding whether to submit a new action. |
+| `PULSE_REALTIME_UNAVAILABLE` | 503 | Yes | Backoff and retry with the same `idempotencyKey` and a new `requestId`. |
+| `PULSE_SNAPSHOT_REQUIRED` | 409 | Yes | Send `pulse.snapshot.request`. |
+| `PULSE_VERSION_CONFLICT` | 409 | Yes | Refresh snapshot and re-evaluate before issuing a new command. |
+| `PULSE_RATE_LIMITED` | 429 | Yes | Backoff and retry. |
+| `PULSE_QUIZ_PAUSED` | 409 | Yes | Wait for the resume, then retry with the **same** `idempotencyKey`. |
+| `PULSE_DEADLINE_EXPIRED` | 409 | No | Responses are closed; do not retry. |
+| `PULSE_SLIDE_CHANGED` | 409 | No | The question changed; request a snapshot. |
+| `PULSE_ALREADY_SUBMITTED` | 409 | No | The answer is locked; do not retry. |
+
+Answer submission (`participant.submit`, Phase 5.3) is documented in
+[`../responses/RESPONSES.md`](../responses/RESPONSES.md).
 
 ## Gap Detection With Private / Filtered Events
 

@@ -84,6 +84,11 @@ export const PULSE_REALTIME_ERROR_CODES = [
   "PULSE_SNAPSHOT_REQUIRED",
   "PULSE_VERSION_CONFLICT",
   "PULSE_RATE_LIMITED",
+  // Answer submission (Phase 5.3); codes from the design doc's error list.
+  "PULSE_QUIZ_PAUSED",
+  "PULSE_DEADLINE_EXPIRED",
+  "PULSE_SLIDE_CHANGED",
+  "PULSE_ALREADY_SUBMITTED",
 ] as const;
 export type PulseRealtimeErrorCode =
   (typeof PULSE_REALTIME_ERROR_CODES)[number];
@@ -192,6 +197,38 @@ export const PULSE_REALTIME_ERROR_SPECS: Readonly<
     retryable: true,
     recovery: "backoff_and_retry",
     description: "Too many messages sent in a short window.",
+  },
+  PULSE_QUIZ_PAUSED: {
+    code: "PULSE_QUIZ_PAUSED",
+    status: 409,
+    retryable: true,
+    recovery: "retry_same_key",
+    description:
+      "The quiz is paused. Retry the same action with the same idempotencyKey once it resumes.",
+  },
+  PULSE_DEADLINE_EXPIRED: {
+    code: "PULSE_DEADLINE_EXPIRED",
+    status: 409,
+    retryable: false,
+    recovery: "fix_and_do_not_retry",
+    description:
+      "The answer window has ended or responses for this question are closed.",
+  },
+  PULSE_SLIDE_CHANGED: {
+    code: "PULSE_SLIDE_CHANGED",
+    status: 409,
+    retryable: false,
+    recovery: "request_snapshot",
+    description:
+      "The submission targets a question that is no longer the active one.",
+  },
+  PULSE_ALREADY_SUBMITTED: {
+    code: "PULSE_ALREADY_SUBMITTED",
+    status: 409,
+    retryable: false,
+    recovery: "fix_and_do_not_retry",
+    description:
+      "A response for this question is already locked and cannot be changed.",
   },
 };
 
