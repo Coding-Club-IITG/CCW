@@ -33,6 +33,8 @@ export type PulseSourceQuestion = {
   options: string[];
   correctOptions: number[];
   answerRevealed: boolean;
+  /** Whether participants may pick more than one option. */
+  multipleAnswers?: boolean;
 };
 
 export type PulseSourceQaEntry = {
@@ -103,6 +105,7 @@ function projectQuestion(
     prompt: question.prompt,
     options: [...question.options],
     answerRevealed: question.answerRevealed,
+    multipleAnswers: question.multipleAnswers ?? false,
     ...(includeAnswer ? { correctOptions: [...question.correctOptions] } : {}),
   };
 }
