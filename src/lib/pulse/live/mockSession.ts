@@ -263,6 +263,7 @@ export function createPulseMockSession(options: PulseMockSessionOptions) {
       version,
       serverTime: new Date(now()).toISOString(),
       status,
+      showParticipantScore: rankingRevealed || status === "completed",
       activeSlideId,
       question: question
         ? {

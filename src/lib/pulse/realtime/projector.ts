@@ -16,6 +16,7 @@ import {
   type PulseRealtimeQuizStatus,
   type PulseSnapshot,
 } from "@/lib/pulse/realtime/protocol";
+import type { PresenterLease } from "./liveState";
 import type { PulseAnswerWindow } from "@/lib/pulse/responses/answerWindow";
 
 /* ---------- Source state types (server-only, never sent raw) ---------- */
@@ -58,6 +59,15 @@ export type PulseSourceQuizState = {
   serverTime: string;
   status: PulseRealtimeQuizStatus;
   activeSlideId?: string | null;
+  activePresenterId?: string | null;
+  presenterLease?: PresenterLease;
+  presenterLifecycle?: {
+    order?: readonly string[];
+    closed?: readonly string[];
+    revealed?: readonly string[];
+    optionOrder?: Record<string, number[]>;
+  };
+  presenterSlide?: { type: "info"; markdown: string } | null;
   answerRevealed?: boolean;
   showParticipantScore?: boolean;
   presenterResults?: PulsePresenterResults | null;
@@ -141,6 +151,26 @@ function projectQaEntry(
   };
 }
 
+function projectPresenterResults(
+  results: PulseSourceQuizState["presenterResults"],
+) {
+  if (!results) return null;
+  return {
+    ...(results.optionCounts
+      ? { optionCounts: { ...results.optionCounts } }
+      : {}),
+    ...(results.rankings
+      ? {
+          rankings: results.rankings.map(({ rank, displayName, score }) => ({
+            rank,
+            displayName,
+            score,
+          })),
+        }
+      : {}),
+  };
+}
+
 /**
  * Projects full server-side quiz state into the exact fields allowed for `viewer`.
  * Uses explicit field allowlists (never spreads raw source objects).
@@ -155,6 +185,20 @@ export function projectSnapshot(
 
   if (source.activeSlideId !== undefined) {
     state.activeSlideId = source.activeSlideId;
+  }
+  if (perms.canSeeHostEvents && source.activePresenterId !== undefined) {
+    state.activePresenterId = source.activePresenterId;
+    if (
+      viewer.isPresenter &&
+      viewer.actor.id === source.presenterLease?.hostId
+    ) {
+      state.ownershipId = source.presenterLease.ownershipId;
+    }
+  }
+  if (source.presenterSlide !== undefined) state.slide = source.presenterSlide;
+  if (source.presenterResults !== undefined && perms.canSeeAggregates) {
+    const results = pulsePresenterResultSchema.nullable().safeParse(source.presenterResults);
+    if (results.success) state.results = results.data;
   }
 
   if (source.counter !== undefined) {
@@ -172,12 +216,6 @@ export function projectSnapshot(
     );
   }
 
-  if (source.presenterResults && perms.canSeeAggregates) {
-    const results = pulsePresenterResultSchema.safeParse(
-      source.presenterResults,
-    );
-    if (results.success) state.results = results.data;
-  }
   if (
     source.aggregates &&
     perms.canSeeAggregates &&
@@ -294,7 +332,33 @@ export function projectEvent(
   let payload: Record<string, unknown>;
   let type = event.type;
 
-  if (event.type === "quiz.results.updated") {
+  if (event.type === "presenter.changed") {
+    if (!perms.canSeeHostEvents) return null;
+    payload = { activePresenterId: event.payload.activePresenterId };
+  } else if (event.type === "quiz.presenter_transition") {
+    payload = {
+      status: event.payload.status,
+      activeSlideId: event.payload.activeSlideId,
+      ...(event.payload.slide !== undefined
+        ? { slide: event.payload.slide }
+        : {}),
+      ...(event.payload.question !== undefined
+        ? {
+            question: projectQuestion(
+              event.payload.question as PulseSourceQuestion | null,
+              perms.canSeeUnrevealedAnswers,
+            ),
+          }
+        : {}),
+      ...(perms.canSeeAggregates && event.payload.results !== undefined
+        ? {
+            results: projectPresenterResults(
+              event.payload.results as PulseSourceQuizState["presenterResults"],
+            ),
+          }
+        : {}),
+    };
+  } else if (event.type === "quiz.results.updated") {
     const parsed = pulseResultsUpdatedEventSchema.shape.payload.safeParse(
       event.payload,
     );

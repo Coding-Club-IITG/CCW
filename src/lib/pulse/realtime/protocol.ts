@@ -83,6 +83,7 @@ export const PULSE_REALTIME_ERROR_CODES = [
   "PULSE_REALTIME_UNAVAILABLE",
   "PULSE_SNAPSHOT_REQUIRED",
   "PULSE_VERSION_CONFLICT",
+  "PULSE_PRESENTER_OCCUPIED",
   "PULSE_RATE_LIMITED",
   // Answer submission (Phase 5.3); codes from the design doc's error list.
   "PULSE_QUIZ_PAUSED",
@@ -191,6 +192,13 @@ export const PULSE_REALTIME_ERROR_SPECS: Readonly<
     description:
       "Command precondition version did not match current quiz version.",
   },
+  PULSE_PRESENTER_OCCUPIED: {
+    code: "PULSE_PRESENTER_OCCUPIED",
+    status: 409,
+    retryable: false,
+    recovery: "request_snapshot",
+    description: "Another host holds the presenter claim.",
+  },
   PULSE_RATE_LIMITED: {
     code: "PULSE_RATE_LIMITED",
     status: 429,
@@ -237,6 +245,7 @@ export const pulseRealtimeErrorSchema = z.strictObject({
   message: z.string().min(1).max(300),
   retryable: z.boolean(),
   fields: z.record(z.string(), z.array(z.string())).optional(),
+  currentPresenterId: pulseIdSchema.optional(),
 });
 export type PulseRealtimeError = z.infer<typeof pulseRealtimeErrorSchema>;
 
@@ -246,6 +255,7 @@ export function makePulseRealtimeError(
   options: {
     retryable?: boolean;
     fields?: Record<string, string[]>;
+    currentPresenterId?: string;
   } = {},
 ): PulseRealtimeError {
   return {
@@ -253,6 +263,9 @@ export function makePulseRealtimeError(
     message,
     retryable: options.retryable ?? PULSE_REALTIME_ERROR_SPECS[code].retryable,
     ...(options.fields ? { fields: options.fields } : {}),
+    ...(options.currentPresenterId
+      ? { currentPresenterId: options.currentPresenterId }
+      : {}),
   };
 }
 
@@ -445,6 +458,12 @@ export type PulseCounterIncrementedEvent = z.infer<
   typeof pulseCounterIncrementedEventSchema
 >;
 
+const pulsePresenterChangedSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("presenter.changed"),
+  payload: z.strictObject({ activePresenterId: pulseIdSchema.nullable() }),
+});
+
 const count = z
   .number()
   .int()
@@ -465,6 +484,30 @@ export const pulsePresenterResultSchema = z.strictObject({
     .optional(),
 });
 export type PulsePresenterResults = z.infer<typeof pulsePresenterResultSchema>;
+
+const pulsePresenterTransitionSchema = z.strictObject({
+  ...incrementalEventBase,
+  type: z.literal("quiz.presenter_transition"),
+  payload: z.strictObject({
+    status: pulseRealtimeQuizStatusSchema,
+    activeSlideId: z.string().nullable().optional(),
+    slide: z
+      .strictObject({ type: z.literal("info"), markdown: z.string() })
+      .nullable()
+      .optional(),
+    question: z
+      .strictObject({
+        slideId: z.string(),
+        prompt: z.string(),
+        options: z.array(z.string()),
+        correctOptions: z.array(z.number().int()).optional(),
+        answerRevealed: z.boolean(),
+      })
+      .nullable()
+      .optional(),
+    results: pulsePresenterResultSchema.nullable().optional(),
+  }),
+});
 
 export const pulseResultsUpdatedEventSchema = z.strictObject({
   ...incrementalEventBase,
@@ -502,6 +545,8 @@ export const pulseIncrementalEventSchema = z.discriminatedUnion("type", [
   pulseAggregatesUpdatedEventSchema,
   pulseQuizStateChangedEventSchema,
   pulseCounterIncrementedEventSchema,
+  pulsePresenterChangedSchema,
+  pulsePresenterTransitionSchema,
 ]);
 export type PulseIncrementalEvent = z.infer<typeof pulseIncrementalEventSchema>;
 
@@ -574,9 +619,13 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(canonicalize(value));
 }
 
-export function hashCommandPayload(command: string, payload: unknown): string {
+export function hashCommandPayload(
+  command: string,
+  payload: unknown,
+  expectedVersion?: number,
+): string {
   return createHash("sha256")
-    .update(canonicalJson({ command, payload }))
+    .update(canonicalJson({ command, payload, expectedVersion }))
     .digest("hex");
 }
 

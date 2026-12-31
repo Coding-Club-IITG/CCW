@@ -123,6 +123,9 @@ function reduceEvent(
   if (!parsed.success) return null;
   const event = parsed.data;
   switch (event.type) {
+    case "presenter.changed":
+    case "quiz.presenter_transition":
+      return null;
     case "participant.scored":
       return {
         view: {

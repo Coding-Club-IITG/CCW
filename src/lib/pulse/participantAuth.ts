@@ -37,7 +37,7 @@ export function encodeParticipantSession(identity: PulseParticipantIdentity) {
   );
 }
 
-export async function getPulseParticipantIdentity(
+export async function getPulseParticipantCookieIdentity(
   request: Request,
 ): Promise<PulseParticipantIdentity | null> {
   const token = parseCookies(request.headers.get("cookie") ?? "").get(
@@ -52,7 +52,14 @@ export async function getPulseParticipantIdentity(
     const parsed = identitySchema.safeParse(decoded);
     if (parsed.success) return parsed.data;
   }
+  return null;
+}
 
+export async function getPulseParticipantIdentity(
+  request: Request,
+): Promise<PulseParticipantIdentity | null> {
+  const participant = await getPulseParticipantCookieIdentity(request);
+  if (participant) return participant;
   // Reuse a verified Microsoft CCW session, resolving the same provider subject.
   const { auth } = await import("@/lib/auth");
   const session = await auth.api.getSession({ headers: request.headers });
