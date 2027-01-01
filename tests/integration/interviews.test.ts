@@ -13,6 +13,7 @@ import { CURRENT_TENURE, PROJECT_MODULES } from "@/lib/constants";
 import {
   claimSchema,
   shiftSlots,
+  updateSchema,
   windowPeriods,
   type Edit,
 } from "@/lib/interviews/calendar";
@@ -124,6 +125,11 @@ const claim = (slot: Slot) =>
     phone: "+919876543210",
     branch: "CSE",
   });
+const cancellation = (slot: OrganizerView["slots"][number]) => ({
+  kind: "cancelBooking" as const,
+  id: slot.id,
+  bookingId: slot.booking!.bookingId,
+});
 async function change(view: OrganizerView, edit: Edit) {
   return editLink(admin, view.id, view.revision, edit);
 }
@@ -265,6 +271,142 @@ describe("interview scheduler", () => {
       }),
     ).rejects.toThrow();
     expect(await readOrganizer(head, view.id)).toEqual(view);
+  });
+
+  it("removes only the confirmed booking, audits it and leaves the slot bookable", async () => {
+    const view = await fixture();
+    const separate = await fixture();
+    const [a, b] = view.slots;
+    await bookSlot(view.token, student, claim(a));
+    await bookSlot(view.token, other, claim(b));
+    await bookSlot(separate.token, student, claim(separate.slots[0]));
+    const booked = await readOrganizer(head, view.id);
+    const removal = cancellation(booked.slots[0]);
+    const { edit, revision } = updateSchema.parse({
+      revision: booked.revision,
+      edit: removal,
+    });
+    const saved = await editLink(head, view.id, revision, edit);
+    expect(saved).toEqual({
+      ...booked,
+      revision: revision + 1,
+      slots: [a, ...booked.slots.slice(1)],
+    });
+    expect(await readOrganizer(head, view.id)).toEqual(saved);
+    expect(rosterCsv(saved)).not.toContain(student.email);
+    expect(rosterCsv(saved)).toContain(other.email);
+    expect(await listMyInterviews(student)).toEqual([
+      expect.objectContaining({ token: separate.token }),
+    ]);
+    const event = await AuditLog.findOne({
+      operation: "interviews.cancelBooking",
+    }).lean();
+    expect(event).toMatchObject({
+      actor: { userId: head.actor.userId },
+      target: { id: view.id },
+      before: { slotId: a.id, booked: true },
+      after: { slotId: a.id, booked: false },
+    });
+    for (const value of [
+      removal.bookingId,
+      view.token,
+      student.email,
+      claim(a).phone,
+    ])
+      expect(JSON.stringify(event)).not.toContain(value);
+    await expect(change(saved, edit)).rejects.toThrow(/booking changed/);
+    const rebooked = await bookSlot(view.token, student, claim(a));
+    expect(rebooked.slots[0].status).toBe("Your interview");
+  });
+
+  it("rejects a stale removal after another student takes the same slot", async () => {
+    const view = await fixture();
+    const [a, b] = view.slots;
+    await bookSlot(view.token, student, claim(a));
+    const booked = await readOrganizer(head, view.id);
+    const edit = cancellation(booked.slots[0]);
+    await bookSlot(view.token, student, claim(b));
+    await bookSlot(view.token, other, claim(a));
+    const latest = await readOrganizer(head, view.id);
+    expect(latest.revision).toBe(booked.revision);
+    await expect(change(booked, edit)).rejects.toMatchObject({
+      detail: { code: "CONFLICT" },
+    });
+    expect(await readOrganizer(head, view.id)).toEqual(latest);
+  });
+
+  it("enforces organizer scope and rolls back removal if the audit fails", async () => {
+    const view = await fixture();
+    await bookSlot(view.token, student, claim(view.slots[0]));
+    const booked = await readOrganizer(head, view.id);
+    const edit = cancellation(booked.slots[0]);
+    await expect(
+      editLink(seniorCoordinator("sc"), view.id, view.revision, edit),
+    ).rejects.toMatchObject({ detail: { code: "NOT_FOUND" } });
+    const invalidActor = { ...head, actor: { ...head.actor, userId: "" } };
+    await expect(
+      editLink(invalidActor, view.id, view.revision, edit),
+    ).rejects.toThrow();
+    expect(await readOrganizer(head, view.id)).toEqual(booked);
+    expect(
+      await AuditLog.countDocuments({ operation: "interviews.cancelBooking" }),
+    ).toBe(0);
+  });
+
+  it("protects evaluated, started and archived interviews, even with the correct booking ID", async () => {
+    let view = await fixture();
+    await bookSlot(view.token, student, claim(view.slots[0]));
+    await bookSlot(view.token, other, claim(view.slots[1]));
+    view = await readOrganizer(head, view.id);
+    const a = cancellation(view.slots[0]);
+    const b = cancellation(view.slots[1]);
+    view = await change(view, {
+      ...a,
+      kind: "evaluate",
+      score: 0,
+      decision: "Pending",
+    });
+    view = await change(view, {
+      ...b,
+      kind: "evaluate",
+      score: null,
+      decision: "Accepted",
+    });
+    for (const edit of [a, b])
+      await expect(change(view, edit)).rejects.toThrow(/unscored/);
+    view = await change(view, {
+      ...b,
+      kind: "evaluate",
+      score: null,
+      decision: "Pending",
+    });
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse(view.slots[1].start));
+    try {
+      await expect(change(view, b)).rejects.toThrow(/upcoming/);
+    } finally {
+      clock.mockRestore();
+    }
+    view = await change(view, { kind: "archive" });
+    await expect(change(view, b)).rejects.toThrow(/archived/);
+    expect(await readOrganizer(head, view.id)).toEqual(view);
+  });
+
+  it("allows removing a future booking after the deadline without reopening booking", async () => {
+    const view = await fixture();
+    const slot = view.slots[0];
+    await bookSlot(view.token, student, claim(slot));
+    const closed = await change(view, {
+      ...settings,
+      freeze: new Date(Date.now() - 1000).toISOString(),
+    });
+    const saved = await change(closed, cancellation(closed.slots[0]));
+    expect(saved.slots[0]).toEqual(slot);
+    expect(saved.freeze).toBe(closed.freeze);
+    await expect(bookSlot(view.token, other, claim(slot))).rejects.toThrow(
+      /closed/,
+    );
   });
 
   it("keeps one booking across concurrent requests from the same institute identity", async () => {

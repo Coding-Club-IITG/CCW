@@ -5,7 +5,7 @@ import {
   PROJECT_MODULES,
 } from "@/lib/constants";
 import { formatDateInput } from "@/lib/shared/dates";
-import type { Period, Slot } from "./types";
+import type { OrganizerView, Period, Slot } from "./types";
 
 export const shareToken = z.string().regex(/^[a-f0-9]{48}$/);
 export const createSchema = z.object({
@@ -16,6 +16,7 @@ const instant = z.iso
   .datetime()
   .transform((value) => new Date(value).toISOString());
 const period = z.object({ start: instant, end: instant });
+const bookedSlot = { id: z.uuid(), bookingId: z.uuid() };
 export const maxSlots = 2000;
 export const editSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -31,10 +32,10 @@ export const editSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("publish") }),
   z.object({ kind: z.literal("archive") }),
+  z.object({ kind: z.literal("cancelBooking"), ...bookedSlot }),
   z.object({
     kind: z.literal("evaluate"),
-    bookingId: z.uuid(),
-    id: z.uuid(),
+    ...bookedSlot,
     score: z.number().min(0).max(10).nullable(),
     decision: z.enum(INTERVIEW_DECISIONS),
   }),
@@ -67,6 +68,19 @@ export const claimSchema = period.extend({
   ),
 });
 export type Claim = z.infer<typeof claimSchema>;
+
+export function canCancelBooking(
+  state: OrganizerView["state"],
+  slot: OrganizerView["slots"][number],
+  now: number,
+) {
+  return (
+    state === "published" &&
+    Date.parse(slot.start) > now &&
+    slot.booking?.decision === "Pending" &&
+    slot.booking.score === null
+  );
+}
 
 export function windowPeriods(
   start: Date,

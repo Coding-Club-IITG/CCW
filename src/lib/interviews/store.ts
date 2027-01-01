@@ -10,7 +10,13 @@ import { auditedTransaction } from "@/lib/audit";
 import type { AuditAction, ProjectModuleName } from "@/lib/constants";
 import { connectMongoDB } from "@/lib/db/mongodb";
 import InterviewLink from "@/models/InterviewLink";
-import { scheduleIssue, shareToken, type Claim, type Edit } from "./calendar";
+import {
+  canCancelBooking,
+  scheduleIssue,
+  shareToken,
+  type Claim,
+  type Edit,
+} from "./calendar";
 import type {
   BookedInterview,
   Booking,
@@ -141,7 +147,7 @@ export async function readOrganizer(organizer: Organizer, id: string) {
   return organizerView((await scopedQuery(organizer, id)) ?? missing());
 }
 
-function auditSummary(link: Link) {
+function auditSummary(link: Link, slotId?: string) {
   return {
     scope: link.scope,
     coordinatorVisible: link.coordinatorVisible,
@@ -150,6 +156,10 @@ function auditSummary(link: Link) {
     noteLength: link.note.length,
     freeze: link.freeze?.toISOString() ?? null,
     revision: link.revision,
+    ...(slotId && {
+      slotId,
+      booked: !!link.slots.find((slot) => slot.id === slotId)?.booking,
+    }),
   };
 }
 function audit(
@@ -166,7 +176,7 @@ function audit(
     operation: "interviews." + operation,
     target: { type: "interview_link", id: String(link._id), label: link.title },
     before,
-    after: auditSummary(link),
+    after: auditSummary(link, before?.slotId),
   };
 }
 
@@ -235,6 +245,18 @@ function applyEdit(link: Link, edit: Edit) {
         .sort((a, b) => a.start.localeCompare(b.start));
       break;
     }
+    case "cancelBooking": {
+      const slot = link.slots.find((s) => s.id === edit.id);
+      if (!slot?.booking || slot.booking.bookingId !== edit.bookingId)
+        fail("CONFLICT", "The booking changed. Review the latest schedule.");
+      if (!canCancelBooking(link.state, slot, Date.now()))
+        fail(
+          "CONFLICT",
+          "Only upcoming, unscored, pending bookings can be removed.",
+        );
+      slot.booking = null;
+      break;
+    }
     case "evaluate": {
       const booking = link.slots.find((s) => s.id === edit.id)?.booking;
       if (
@@ -271,7 +293,10 @@ export async function editLink(
           "CONFLICT",
           "Another organizer changed the calendar. Review the latest version before saving.",
         );
-      const before = auditSummary(link);
+      const before = auditSummary(
+        link,
+        edit.kind === "cancelBooking" ? edit.id : undefined,
+      );
       applyEdit(link, edit);
       link.version++;
       link.revision++;

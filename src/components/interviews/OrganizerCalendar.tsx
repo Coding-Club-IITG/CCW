@@ -1,10 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowUpRight, Copy, Download } from "lucide-react";
+import { ArrowUpRight, Copy, Download, UserRoundMinus } from "lucide-react";
 import Link from "next/link";
 import { CAMPUS_INTERVIEWS_PATH } from "@/lib/constants";
-import { scheduleIssue, type Edit } from "@/lib/interviews/calendar";
+import {
+  canCancelBooking,
+  scheduleIssue,
+  type Edit,
+} from "@/lib/interviews/calendar";
 import type { OrganizerView, Slot } from "@/lib/interviews/types";
 import {
   formatDateInput,
@@ -121,6 +125,31 @@ export default function OrganizerCalendar({
     selected.length === 1
       ? view.slots.find((s) => s.id === selected[0].id)
       : null;
+  async function removeBooking() {
+    if (!single?.booking) return;
+    const { id, booking, start, end } = single;
+    const consequence =
+      view.freeze && now !== null && now < Date.parse(view.freeze)
+        ? "The slot will reopen for another candidate."
+        : "The slot will stay on the schedule. Booking has closed.";
+    const confirmed = await confirm({
+      title: "Remove booking?",
+      description: `Remove ${booking.name} from ${view.title} on ${formatDateTime(start)} – ${formatTime(end)} IST? ${consequence}`,
+      confirmLabel: "Remove booking",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+    if (
+      await save(
+        { kind: "cancelBooking", id, bookingId: booking.bookingId },
+        view.revision,
+      )
+    ) {
+      setSelection(null);
+      setPreview(null);
+      setNotice("Booking removed. The time slot is still on the schedule.");
+    }
+  }
   const schedulePreview = editable && preview && (
     <section className={styles.schedulePreview} aria-label="Schedule preview">
       <h3>Schedule preview</h3>
@@ -290,6 +319,20 @@ export default function OrganizerCalendar({
                   busy={saving}
                 />
               )}
+              {single &&
+                now !== null &&
+                canCancelBooking(view.state, single, now) && (
+                  <div>
+                    <Button
+                      variant="danger"
+                      disabled={saving}
+                      onClick={removeBooking}
+                    >
+                      <UserRoundMinus size={16} aria-hidden="true" />
+                      Remove booking
+                    </Button>
+                  </div>
+                )}
               {editable && (
                 <MoveForm
                   key={selected.map((s) => s.id).join(",")}
